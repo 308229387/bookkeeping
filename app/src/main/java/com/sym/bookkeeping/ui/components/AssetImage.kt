@@ -1,10 +1,12 @@
 package com.sym.bookkeeping.ui.components
 
+import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -103,35 +105,18 @@ fun TradeChartPager(
         return
     }
     val context = LocalContext.current
-    val aspect = remember(paths.first()) {
-        runCatching {
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.assets.open(paths.first()).use { BitmapFactory.decodeStream(it, null, opts) }
-            if (opts.outWidth > 0 && opts.outHeight > 0) {
-                opts.outWidth.toFloat() / opts.outHeight.toFloat()
-            } else {
-                null
-            }
-        }.getOrNull()
-            ?: runCatching {
-                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(File(context.filesDir, paths.first()).absolutePath, opts)
-                if (opts.outWidth > 0 && opts.outHeight > 0) {
-                    opts.outWidth.toFloat() / opts.outHeight.toFloat()
-                } else {
-                    null
-                }
-            }.getOrNull()
-            ?: (9f / 16f)
+    val aspects = remember(paths) {
+        paths.map { chartAspect(context, it) }
     }
     val pagerState = rememberPagerState(pageCount = { paths.size })
-    Box(modifier = modifier.fillMaxWidth()) {
+    val aspect = aspects[pagerState.currentPage.coerceIn(0, aspects.lastIndex)]
+    Column(modifier = modifier.fillMaxWidth()) {
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 180.dp)
-                .aspectRatio(aspect.coerceIn(0.35f, 2.5f))
+                .aspectRatio(aspect)
         ) { page ->
             TradeChartImage(
                 relativePath = paths[page],
@@ -142,9 +127,9 @@ fun TradeChartPager(
         }
         Row(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
         ) {
             repeat(paths.size) { index ->
                 val selected = pagerState.currentPage == index
@@ -152,11 +137,26 @@ fun TradeChartPager(
                     modifier = Modifier
                         .size(if (selected) 8.dp else 6.dp)
                         .background(
-                            color = if (selected) Color.White else Color.White.copy(alpha = 0.45f),
+                            color = if (selected) Color(0xFF0F6E56) else Color(0xFFB7C4BE),
                             shape = CircleShape
                         )
                 )
             }
         }
     }
+}
+
+private fun chartAspect(context: Context, relativePath: String): Float {
+    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    val fromAsset = runCatching {
+        context.assets.open(relativePath).use { BitmapFactory.decodeStream(it, null, opts) }
+        opts.outWidth to opts.outHeight
+    }.getOrNull()
+    val size = fromAsset?.takeIf { it.first > 0 && it.second > 0 }
+        ?: runCatching {
+            BitmapFactory.decodeFile(File(context.filesDir, relativePath).absolutePath, opts)
+            opts.outWidth to opts.outHeight
+        }.getOrNull()
+    if (size == null || size.first <= 0 || size.second <= 0) return 9f / 16f
+    return (size.first.toFloat() / size.second.toFloat()).coerceIn(0.35f, 2.5f)
 }

@@ -21,11 +21,22 @@ class BookkeepingApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val db = AppDatabase.getInstance(this)
-        repository = TradeRepository(db.tradeDao(), db.reviewLogDao(), db.trackLogDao())
+        repository = TradeRepository(
+            db.tradeDao(),
+            db.reviewLogDao(),
+            db.trackLogDao(),
+            db.lessonLogDao(),
+            db.dragonLeaderDayDao()
+        )
         importExportHelper = ImportExportHelper(this)
         UserStrategyStore.load(this)
         appScope.launch {
             repository.seedRecommendTracksIfEmpty()
+            val prefs = getSharedPreferences("lesson_seed", MODE_PRIVATE)
+            if (!prefs.getBoolean("condition_20261130", false)) {
+                repository.seedConditionLessonIfNeeded()
+                prefs.edit().putBoolean("condition_20261130", true).apply()
+            }
         }
     }
 }

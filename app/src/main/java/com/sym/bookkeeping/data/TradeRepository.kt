@@ -1,11 +1,15 @@
 package com.sym.bookkeeping.data
 
+import com.sym.bookkeeping.data.market.DragonLeader
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 class TradeRepository(
     private val dao: TradeDao,
     private val reviewLogDao: ReviewLogDao,
-    private val trackLogDao: TrackLogDao
+    private val trackLogDao: TrackLogDao,
+    private val lessonLogDao: LessonLogDao,
+    private val dragonLeaderDayDao: DragonLeaderDayDao
 ) {
     fun observeAll(): Flow<List<TradeRecord>> = dao.observeAll()
 
@@ -23,11 +27,20 @@ class TradeRepository(
 
     fun observeTrackById(id: Long): Flow<TrackLog?> = trackLogDao.observeById(id)
 
+    fun observeLessonLogs(): Flow<List<LessonLog>> = lessonLogDao.observeAll()
+
+    fun observeDragonLeaderDays(): Flow<List<DragonLeaderDayRecord>> =
+        dragonLeaderDayDao.observeAll().map { days -> days.map(DragonLeaderCodec::toRecord) }
+
+    fun observeLessonById(id: Long): Flow<LessonLog?> = lessonLogDao.observeById(id)
+
     suspend fun getAll(): List<TradeRecord> = dao.getAll()
 
     suspend fun getAllReviews(): List<ReviewLog> = reviewLogDao.getAll()
 
     suspend fun getAllTracks(): List<TrackLog> = trackLogDao.getAll()
+
+    suspend fun getAllLessons(): List<LessonLog> = lessonLogDao.getAll()
 
     suspend fun trackCount(): Int = trackLogDao.count()
 
@@ -44,6 +57,20 @@ class TradeRepository(
         } else {
             dao.update(record.copy(updatedAt = now))
             record.id
+        }
+    }
+
+    suspend fun saveDragonLeaderDay(tradeDate: String, leaders: List<DragonLeader>) {
+        if (tradeDate.length != 8 || leaders.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val existing = dragonLeaderDayDao.getByDate(tradeDate)
+        val json = DragonLeaderCodec.encode(leaders)
+        if (existing == null) {
+            dragonLeaderDayDao.insert(
+                DragonLeaderDay(tradeDate = tradeDate, leadersJson = json, savedAt = now)
+            )
+        } else {
+            dragonLeaderDayDao.update(existing.copy(leadersJson = json, savedAt = now))
         }
     }
 
@@ -72,6 +99,8 @@ class TradeRepository(
     suspend fun deleteReview(log: ReviewLog) = reviewLogDao.delete(log)
 
     suspend fun deleteTrack(log: TrackLog) = trackLogDao.delete(log)
+
+    suspend fun deleteLesson(log: LessonLog) = lessonLogDao.delete(log)
 
     suspend fun replaceAll(records: List<TradeRecord>) {
         dao.deleteAll()
@@ -112,24 +141,41 @@ class TradeRepository(
         }
     }
 
+    suspend fun replaceAllLessons(logs: List<LessonLog>) {
+        lessonLogDao.deleteAll()
+        if (logs.isNotEmpty()) {
+            lessonLogDao.insertAll(logs.map { it.copy(id = 0) })
+        }
+    }
+
+    suspend fun mergeLessons(logs: List<LessonLog>) {
+        if (logs.isNotEmpty()) {
+            lessonLogDao.insertAll(logs.map { it.copy(id = 0) })
+        }
+    }
+
     suspend fun replaceFullBackup(
         records: List<TradeRecord>,
         reviews: List<ReviewLog>,
-        tracks: List<TrackLog> = emptyList()
+        tracks: List<TrackLog> = emptyList(),
+        lessons: List<LessonLog> = emptyList()
     ) {
         replaceAll(records)
         replaceAllReviews(reviews)
         replaceAllTracks(tracks)
+        replaceAllLessons(lessons)
     }
 
     suspend fun mergeFullBackup(
         records: List<TradeRecord>,
         reviews: List<ReviewLog>,
-        tracks: List<TrackLog> = emptyList()
+        tracks: List<TrackLog> = emptyList(),
+        lessons: List<LessonLog> = emptyList()
     ) {
         mergeImport(records)
         mergeReviews(reviews)
         mergeTracks(tracks)
+        mergeLessons(lessons)
     }
 
     /** 首次写入推荐观察池（仅当跟踪表为空） */
@@ -197,5 +243,34 @@ MA20 多头 + 回踩站回 MA10 才考虑出手；出手后到「记录」记账
             )
         )
         trackLogDao.insertAll(seeds)
+    }
+
+    /** 标题还没有时写入条件单这篇。是否只写一次由调用方记。 */
+    suspend fun seedConditionLessonIfNeeded() {
+        if (lessonLogDao.countByTitle(CONDITION_LESSON_TITLE) > 0) return
+        val now = CONDITION_LESSON_DATE
+        lessonLogDao.insert(
+            LessonLog(
+                title = CONDITION_LESSON_TITLE,
+                content = CONDITION_LESSON_BODY,
+                imagePath = CONDITION_LESSON_IMAGE,
+                lessonDate = now,
+                createdAt = now,
+                updatedAt = now
+            )
+        )
+    }
+
+    companion object {
+        const val CONDITION_LESSON_TITLE = "创源股份条件单忘撤"
+        const val CONDITION_LESSON_IMAGE = "lesson_charts/20261130_condition.jpg"
+        const val CONDITION_LESSON_DATE = 1796018460000L
+        val CONDITION_LESSON_BODY = """
+            创源股份 300703。
+
+            1. 加条件单的，必须得在自选中。
+            2. 观察如果均线没上来，要及时撤掉。
+            3. 下午还不涨停，也要撤条件单。不然忘了，后排冲板爆头，亏损严重。
+        """.trimIndent()
     }
 }

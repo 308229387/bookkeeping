@@ -213,13 +213,52 @@ private fun TradeDetailContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
-            Text(
-                text = record.journal,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.fillMaxWidth()
-            )
+            JournalBlocks(record.journal)
         }
         Spacer(Modifier.height(32.dp))
+    }
+}
+
+private data class JournalBlock(val purpose: String?, val body: String)
+
+private fun parseJournal(raw: String): List<JournalBlock> {
+    return raw.trim()
+        .split(Regex("\\n\\s*\\n"))
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .map { block ->
+            val lines = block.lines()
+            val purpose = lines.first().trim()
+            val body = lines.drop(1).joinToString("\n").trim()
+            if (body.isNotEmpty() && purpose.length <= 8 && !purpose.contains("。")) {
+                JournalBlock(purpose, body)
+            } else {
+                JournalBlock(null, block)
+            }
+        }
+}
+
+@Composable
+private fun JournalBlocks(journal: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        parseJournal(journal).forEach { block ->
+            Column {
+                if (block.purpose != null) {
+                    Text(
+                        text = block.purpose,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                Text(
+                    text = block.body,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
     }
 }
 

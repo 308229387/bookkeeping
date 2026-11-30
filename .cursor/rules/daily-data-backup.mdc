@@ -1,0 +1,13 @@
+---
+description: 每天第一次在本项目动手前，先备份手机里的记账数据
+alwaysApply: true
+---
+
+# 每天先备份记账数据
+
+每个自然日（Asia/Shanghai）第一次在本项目里做任何事之前，先备份手机上的应用数据。
+
+1. 读 `backups/LAST_BACKUP.txt` 第一行。已经是今天的日期就跳过。
+2. 否则执行 `scripts/backup_phone_data.sh`。手机没连上就说明本次没备份，然后继续手头的事。
+3. 备份落在 `backups/当天时间/`，里面是合并过 wal 的 `bookkeeping.db` 和 `files/trade_charts`。同一天多次刷新的龙一龙二龙三在表 `dragon_leader_days`。
+4. 不要因为这次备份去提交或推送，除非用户明确要求。

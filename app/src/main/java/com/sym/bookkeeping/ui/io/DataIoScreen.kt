@@ -42,6 +42,7 @@ fun DataIoBar(viewModel: TradeViewModel) {
     val listState by viewModel.listState.collectAsStateWithLifecycle()
     val reviewLogs by viewModel.reviewLogs.collectAsStateWithLifecycle()
     val trackLogs by viewModel.trackLogs.collectAsStateWithLifecycle()
+    val lessonLogs by viewModel.lessonLogs.collectAsStateWithLifecycle()
     var pendingUri by remember { mutableStateOf<Uri?>(null) }
 
     val openBackup = rememberLauncherForActivityResult(
@@ -62,7 +63,7 @@ fun DataIoBar(viewModel: TradeViewModel) {
         ) {
             Text("数据备份", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text(
-                text = "交易 ${listState.records.size} · 跟踪 ${trackLogs.size} · 复盘 ${reviewLogs.size} · 含图与战法",
+                text = "交易 ${listState.records.size} · 跟踪 ${trackLogs.size} · 复盘 ${reviewLogs.size} · 教训 ${lessonLogs.size} · 含图与战法",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

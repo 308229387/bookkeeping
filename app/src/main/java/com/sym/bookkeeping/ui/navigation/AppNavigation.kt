@@ -32,6 +32,7 @@ import com.sym.bookkeeping.ui.TradeViewModel
 import com.sym.bookkeeping.ui.UiMessage
 import com.sym.bookkeeping.ui.analysis.AnalysisScreen
 import com.sym.bookkeeping.ui.journal.JournalScreen
+import com.sym.bookkeeping.ui.journal.LessonDetailScreen
 import com.sym.bookkeeping.ui.journal.ReviewDetailScreen
 import com.sym.bookkeeping.ui.journal.TrackDetailScreen
 import com.sym.bookkeeping.ui.journal.TrackEditScreen
@@ -75,6 +76,7 @@ fun BookkeepingAppNav(viewModel: TradeViewModel) {
     } && route?.startsWith("strategy/") != true &&
         route?.startsWith("diagram/") != true &&
         route?.startsWith("review/") != true &&
+        route?.startsWith("lesson/") != true &&
         route?.startsWith("track/") != true &&
         route != "track_edit" &&
         route?.startsWith("track_edit/") != true &&
@@ -157,7 +159,8 @@ fun BookkeepingAppNav(viewModel: TradeViewModel) {
                         viewModel.startCreateTrack()
                         navController.navigate("track_edit")
                     },
-                    onReviewClick = { id -> navController.navigate("review/$id") }
+                    onReviewClick = { id -> navController.navigate("review/$id") },
+                    onLessonClick = { id -> navController.navigate("lesson/$id") }
                 )
             }
             composable(
@@ -200,6 +203,17 @@ fun BookkeepingAppNav(viewModel: TradeViewModel) {
                     viewModel = viewModel,
                     onBack = { navController.popBackStack() },
                     onEdit = { editId -> navController.navigate("trade_edit/$editId") }
+                )
+            }
+            composable(
+                route = "lesson/{id}",
+                arguments = listOf(navArgument("id") { type = NavType.LongType })
+            ) { entry ->
+                val id = entry.arguments?.getLong("id") ?: 0L
+                LessonDetailScreen(
+                    lessonId = id,
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() }
                 )
             }
             composable(

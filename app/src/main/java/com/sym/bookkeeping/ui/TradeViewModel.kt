@@ -11,8 +11,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sym.bookkeeping.BookkeepingApp
+import com.sym.bookkeeping.data.DragonLeaderDayRecord
 import com.sym.bookkeeping.data.AnalysisCalculator
 import com.sym.bookkeeping.data.ImportExportHelper
+import com.sym.bookkeeping.data.LessonLog
 import com.sym.bookkeeping.data.MethodStats
 import com.sym.bookkeeping.data.ReviewLog
 import com.sym.bookkeeping.data.StrategyCatalog
@@ -182,6 +184,13 @@ class TradeViewModel(
     val reviewLogs: StateFlow<List<ReviewLog>> = repository.observeReviewLogs()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val lessonLogs: StateFlow<List<LessonLog>> = repository.observeLessonLogs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val dragonLeaderDays: StateFlow<List<DragonLeaderDayRecord>> =
+        repository.observeDragonLeaderDays()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val _editingTrack = MutableStateFlow(TrackLog())
     val editingTrack: StateFlow<TrackLog> = _editingTrack.asStateFlow()
 
@@ -348,6 +357,9 @@ class TradeViewModel(
                                 sectionReady = latestReady
                             )
                         )
+                        if (latestReady.leaders && fresh.leaders.isNotEmpty()) {
+                            repository.saveDragonLeaderDay(fresh.date, fresh.leaders)
+                        }
                     }
                 } else {
                     _limitUpState.update { it.copy(loading = false) }
@@ -509,6 +521,13 @@ class TradeViewModel(
         }
     }
 
+    fun deleteLesson(log: LessonLog) {
+        viewModelScope.launch {
+            repository.deleteLesson(log)
+            _messages.emit(UiMessage.Text("已删除经验教训"))
+        }
+    }
+
     /** 完整 ZIP：交易(含图) + 复盘日志 + 战法 */
     fun exportFullBackup(uri: Uri) {
         viewModelScope.launch {
@@ -519,6 +538,7 @@ class TradeViewModel(
                         records = repository.getAll(),
                         reviewLogs = repository.getAllReviews(),
                         trackLogs = repository.getAllTracks(),
+                        lessonLogs = repository.getAllLessons(),
                         strategies = StrategyCatalog.allGuides()
                     )
                 }
@@ -542,6 +562,7 @@ class TradeViewModel(
                         records = repository.getAll(),
                         reviewLogs = repository.getAllReviews(),
                         trackLogs = repository.getAllTracks(),
+                        lessonLogs = repository.getAllLessons(),
                         strategies = StrategyCatalog.allGuides()
                     )
                     val app = getApplication<Application>()
@@ -589,13 +610,15 @@ class TradeViewModel(
                         repository.replaceFullBackup(
                             result.records,
                             result.reviewLogs,
-                            result.trackLogs
+                            result.trackLogs,
+                            result.lessonLogs
                         )
                     } else {
                         repository.mergeFullBackup(
                             result.records,
                             result.reviewLogs,
-                            result.trackLogs
+                            result.trackLogs,
+                            result.lessonLogs
                         )
                     }
                     if (result.strategies.isNotEmpty()) {
@@ -609,8 +632,8 @@ class TradeViewModel(
                 _messages.emit(
                     UiMessage.Text(
                         "已导入 交易${result.records.size} / 跟踪${result.trackLogs.size} / " +
-                            "复盘${result.reviewLogs.size} / 战法${result.strategies.size} / " +
-                            "图${result.imagePaths.size}"
+                            "复盘${result.reviewLogs.size} / 教训${result.lessonLogs.size} / " +
+                            "战法${result.strategies.size} / 图${result.imagePaths.size}"
                     )
                 )
             }.onFailure {
@@ -628,6 +651,7 @@ class TradeViewModel(
                         repository.getAll(),
                         repository.getAllReviews(),
                         repository.getAllTracks(),
+                        repository.getAllLessons(),
                         StrategyCatalog.allGuides()
                     )
                 }

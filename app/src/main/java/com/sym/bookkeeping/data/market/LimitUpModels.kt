@@ -187,7 +187,9 @@ data class DragonLeader(
     /** 短因/标签 */
     val reason: String = "",
     val score: Int = 0,
-    val tags: List<String> = emptyList()
+    val tags: List<String> = emptyList(),
+    /** 本次打进评选的平台名次，例如 开盘啦#2 */
+    val platformRanks: List<String> = emptyList()
 )
 
 /**

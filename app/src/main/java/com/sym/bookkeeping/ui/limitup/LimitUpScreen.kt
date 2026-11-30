@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -62,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sym.bookkeeping.data.DragonLeaderDayRecord
 import com.sym.bookkeeping.data.market.ConceptBoard
 import com.sym.bookkeeping.data.market.DragonLeader
 import com.sym.bookkeeping.data.market.GlobalIndexQuote
@@ -72,7 +72,6 @@ import com.sym.bookkeeping.data.market.LadderLevel
 import com.sym.bookkeeping.data.market.LimitDayStat
 import com.sym.bookkeeping.data.market.LimitFocusResult
 import com.sym.bookkeeping.data.market.LimitSectionReady
-import com.sym.bookkeeping.data.market.LimitStock
 import com.sym.bookkeeping.data.market.MarketBreadthDay
 import com.sym.bookkeeping.data.market.MarketTone
 import com.sym.bookkeeping.data.market.MarketToneJudge
@@ -93,11 +92,6 @@ private enum class MarketTab(val label: String) {
     Overseas("外盘")
 }
 
-private enum class PoolTab(val label: String) {
-    Up("涨停池"),
-    Down("跌停池")
-}
-
 private val RiseRed = Color(0xFFD32F2F)
 private val FallGreen = Color(0xFF2E7D32)
 private val RateBlue = Color(0xFF1565C0)
@@ -111,8 +105,9 @@ private val IndexCyb = Color(0xFFEF6C00)
 @Composable
 fun LimitUpScreen(viewModel: TradeViewModel) {
     val state by viewModel.limitUpState.collectAsStateWithLifecycle()
+    val dragonDays by viewModel.dragonLeaderDays.collectAsStateWithLifecycle()
     var marketTab by rememberSaveable { mutableStateOf(MarketTab.Dashboard) }
-    var poolTab by rememberSaveable { mutableStateOf(PoolTab.Up) }
+    var leaderDate by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.refreshLimitUpPool()
@@ -230,8 +225,9 @@ fun LimitUpScreen(viewModel: TradeViewModel) {
                     MarketTab.LimitUp -> LimitUpTabContent(
                         focus = focus,
                         ready = ready,
-                        poolTab = poolTab,
-                        onPoolTabChange = { poolTab = it }
+                        dragonDays = dragonDays,
+                        leaderDate = leaderDate,
+                        onLeaderDateChange = { leaderDate = it }
                     )
                     MarketTab.Overseas -> OverseasTabContent(focus = focus, ready = ready)
                 }
@@ -314,8 +310,9 @@ private fun ConceptsTabContent(focus: LimitFocusResult, ready: LimitSectionReady
 private fun LimitUpTabContent(
     focus: LimitFocusResult,
     ready: LimitSectionReady,
-    poolTab: PoolTab,
-    onPoolTabChange: (PoolTab) -> Unit
+    dragonDays: List<DragonLeaderDayRecord>,
+    leaderDate: String?,
+    onLeaderDateChange: (String) -> Unit
 ) {
     LazyColumn(
         contentPadding = PaddingValues(bottom = 28.dp),
@@ -330,8 +327,17 @@ private fun LimitUpTabContent(
             else SectionLoadingCard("近二十日涨跌停加载中…")
         }
         item(key = "leaders") {
-            if (ready.leaders) DragonLeadersSection(focus.leaders)
-            else SectionLoadingCard("龙头股（人气+连板）加载中…")
+            if (ready.leaders || dragonDays.isNotEmpty()) {
+                DragonLeadersSection(
+                    focus = focus,
+                    ready = ready,
+                    days = dragonDays,
+                    selectedDate = leaderDate,
+                    onSelectDate = onLeaderDateChange
+                )
+            } else {
+                SectionLoadingCard("龙头股（人气+连板）加载中…")
+            }
         }
         item(key = "ladder") {
             if (ready.core) {
@@ -343,45 +349,6 @@ private fun LimitUpTabContent(
                 )
             } else {
                 SectionLoadingCard("连板天梯加载中…")
-            }
-        }
-        if (!ready.core) {
-            item(key = "pool_loading") {
-                SectionLoadingCard("涨停 / 跌停池加载中…")
-            }
-        } else {
-            item(key = "pool_tabs") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PoolTab.entries.forEach { tab ->
-                        FilterChip(
-                            selected = poolTab == tab,
-                            onClick = { onPoolTabChange(tab) },
-                            label = {
-                                val n = when (tab) {
-                                    PoolTab.Up -> focus.upStocks.size
-                                    PoolTab.Down -> focus.downStocks.size
-                                }
-                                Text("${tab.label} $n")
-                            }
-                        )
-                    }
-                }
-            }
-            val stocks = when (poolTab) {
-                PoolTab.Up -> focus.upStocks
-                PoolTab.Down -> focus.downStocks
-            }
-            if (stocks.isEmpty()) {
-                item(key = "pool_empty") {
-                    EmptyState(
-                        title = if (poolTab == PoolTab.Up) "暂无涨停" else "暂无跌停",
-                        subtitle = "非交易日或当日无数据"
-                    )
-                }
-            } else {
-                items(stocks, key = { "${poolTab.name}-${it.code}" }) { stock ->
-                    LimitStockCard(stock = stock, down = poolTab == PoolTab.Down)
-                }
             }
         }
     }
@@ -574,7 +541,27 @@ private fun MarketToneBanner(tone: MarketTone) {
 }
 
 @Composable
-private fun DragonLeadersSection(leaders: List<DragonLeader>) {
+private fun DragonLeadersSection(
+    focus: LimitFocusResult,
+    ready: LimitSectionReady,
+    days: List<DragonLeaderDayRecord>,
+    selectedDate: String?,
+    onSelectDate: (String) -> Unit
+) {
+    val shownDate = selectedDate?.takeIf { it.isNotBlank() } ?: focus.date
+    val stored = days.firstOrNull { it.tradeDate == shownDate }
+    val showingToday = shownDate == focus.date
+    val leaders = when {
+        showingToday && ready.leaders && focus.leaders.isNotEmpty() -> focus.leaders
+        stored != null && stored.leaders.isNotEmpty() -> stored.leaders
+        else -> focus.leaders
+    }
+    val dates = buildList {
+        if (focus.date.length == 8) add(focus.date)
+        days.forEach { day ->
+            if (day.tradeDate.length == 8 && day.tradeDate !in this) add(day.tradeDate)
+        }
+    }.sortedDescending()
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -587,8 +574,36 @@ private fun DragonLeadersSection(leaders: List<DragonLeader>) {
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                "同花顺热榜·东财人气·雪球热股·板块带动·量价市值",
+                "同花顺、东财、雪球、开盘啦、淘股吧、选股宝、通达信、财联社、大智慧、中信。连不上的平台本次不计",
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (dates.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    dates.forEach { date ->
+                        FilterChip(
+                            selected = date == shownDate,
+                            onClick = { onSelectDate(date) },
+                            label = { Text(formatDateLabel(date)) }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = when {
+                    showingToday && stored != null ->
+                        "同一天以最后一次为准 · 已记下 ${formatTime(stored.savedAt)}"
+                    showingToday -> "同一天以最后一次刷新为准"
+                    stored != null ->
+                        "${formatDateLabel(stored.tradeDate)} 最后一次 · ${formatTime(stored.savedAt)}"
+                    else -> "这一天还没有龙头记录"
+                },
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(10.dp))
@@ -656,12 +671,15 @@ private fun DragonLeaderCard(leader: DragonLeader) {
                     text = buildString {
                         append(leader.code)
                         if (leader.highLabel.isNotBlank()) append(" · ").append(leader.highLabel)
-                        leader.thsRank?.let { append(" · 同花顺#").append(it) }
-                        leader.hotRank?.let { append(" · 东财#").append(it) }
-                        leader.xueqiuRank?.let { append(" · 雪球#").append(it) }
+                        if (leader.platformRanks.isNotEmpty()) {
+                            append(" · ")
+                            append(leader.platformRanks.joinToString(" "))
+                        }
                     },
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Text(
@@ -2507,76 +2525,6 @@ private fun LadderMatrix(history: List<LadderDay>) {
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun LimitStockCard(stock: LimitStock, down: Boolean) {
-    val accent = if (down) FallGreen else RiseRed
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stock.name.ifBlank { stock.code },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = stock.code,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Text(
-                    text = String.format(
-                        Locale.CHINA,
-                        "%+.2f%%",
-                        stock.changeRate
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = accent
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = buildString {
-                    if (stock.highDays.isNotBlank()) append(stock.highDays)
-                    if (stock.limitUpType.isNotBlank()) {
-                        if (isNotEmpty()) append(" · ")
-                        append(stock.limitUpType)
-                    }
-                    if (stock.openNum > 0) {
-                        if (isNotEmpty()) append(" · ")
-                        append("开板").append(stock.openNum).append("次")
-                    }
-                    if (stock.turnoverRate > 0) {
-                        if (isNotEmpty()) append(" · ")
-                        append(String.format(Locale.CHINA, "换手%.1f%%", stock.turnoverRate))
-                    }
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            if (stock.reason.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = stock.reason,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }

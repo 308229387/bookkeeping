@@ -25,6 +25,7 @@ data class BookkeepingBackup(
     val records: List<TradeRecord> = emptyList(),
     val reviewLogs: List<ReviewLog> = emptyList(),
     val trackLogs: List<TrackLog> = emptyList(),
+    val lessonLogs: List<LessonLog> = emptyList(),
     val strategies: List<StrategyGuide> = emptyList()
 )
 
@@ -39,6 +40,7 @@ data class BackupImportResult(
     val records: List<TradeRecord>,
     val reviewLogs: List<ReviewLog>,
     val trackLogs: List<TrackLog> = emptyList(),
+    val lessonLogs: List<LessonLog> = emptyList(),
     val strategies: List<StrategyGuide>,
     /** 相对路径 → 已写入 filesDir 的文件 */
     val imagePaths: List<String> = emptyList()
@@ -52,10 +54,11 @@ class ImportExportHelper(private val context: Context) {
         records: List<TradeRecord>,
         reviewLogs: List<ReviewLog>,
         trackLogs: List<TrackLog> = emptyList(),
+        lessonLogs: List<LessonLog> = emptyList(),
         strategies: List<StrategyGuide>
     ) {
         context.contentResolver.openOutputStream(uri)?.use { raw ->
-            writeZip(raw, records, reviewLogs, trackLogs, strategies)
+            writeZip(raw, records, reviewLogs, trackLogs, lessonLogs, strategies)
         } ?: error("无法写入导出文件")
     }
 
@@ -65,12 +68,13 @@ class ImportExportHelper(private val context: Context) {
         records: List<TradeRecord>,
         reviewLogs: List<ReviewLog>,
         trackLogs: List<TrackLog> = emptyList(),
+        lessonLogs: List<LessonLog> = emptyList(),
         strategies: List<StrategyGuide>
     ): File {
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
         val file = File(dir, fileName)
         file.outputStream().use { raw ->
-            writeZip(raw, records, reviewLogs, trackLogs, strategies)
+            writeZip(raw, records, reviewLogs, trackLogs, lessonLogs, strategies)
         }
         return file
     }
@@ -80,16 +84,21 @@ class ImportExportHelper(private val context: Context) {
         records: List<TradeRecord>,
         reviewLogs: List<ReviewLog>,
         trackLogs: List<TrackLog>,
+        lessonLogs: List<LessonLog>,
         strategies: List<StrategyGuide>
     ) {
         val backup = BookkeepingBackup(
             records = records,
             reviewLogs = reviewLogs,
             trackLogs = trackLogs,
+            lessonLogs = lessonLogs,
             strategies = strategies
         )
-        val imagePaths = records
-            .flatMap { it.chartImagePaths() }
+        val imagePaths = (
+            records.flatMap { it.chartImagePaths() } + lessonLogs.map { it.imagePath }
+            )
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
             .distinct()
         ZipOutputStream(BufferedOutputStream(raw)).use { zip ->
             zip.putNextEntry(ZipEntry("data.json"))
@@ -137,6 +146,7 @@ class ImportExportHelper(private val context: Context) {
             records = data.records,
             reviewLogs = data.reviewLogs,
             trackLogs = data.trackLogs,
+            lessonLogs = data.lessonLogs,
             strategies = data.strategies,
             imagePaths = writtenImages
         )
@@ -155,12 +165,14 @@ class ImportExportHelper(private val context: Context) {
         records: List<TradeRecord>,
         reviewLogs: List<ReviewLog> = emptyList(),
         trackLogs: List<TrackLog> = emptyList(),
+        lessonLogs: List<LessonLog> = emptyList(),
         strategies: List<StrategyGuide> = emptyList()
     ) {
         val backup = BookkeepingBackup(
             records = records,
             reviewLogs = reviewLogs,
             trackLogs = trackLogs,
+            lessonLogs = lessonLogs,
             strategies = strategies
         )
         context.contentResolver.openOutputStream(uri)?.use { output ->
@@ -228,6 +240,7 @@ class ImportExportHelper(private val context: Context) {
             records = result.records,
             reviewLogs = result.reviewLogs,
             trackLogs = result.trackLogs,
+            lessonLogs = result.lessonLogs,
             strategies = result.strategies
         )
     }
@@ -237,14 +250,15 @@ class ImportExportHelper(private val context: Context) {
         if (trimmed.startsWith("[")) {
             val type = object : TypeToken<List<TradeRecord>>() {}.type
             val records: List<TradeRecord> = gson.fromJson(trimmed, type) ?: emptyList()
-            return BackupImportResult(records, emptyList(), emptyList(), emptyList())
+            return BackupImportResult(records, emptyList(), emptyList(), emptyList(), emptyList())
         }
         val root = JsonParser.parseString(trimmed).asJsonObject
         val records = parseRecords(root)
         val reviews = parseReviews(root)
         val tracks = parseTracks(root)
+        val lessons = parseLessons(root)
         val strategies = parseStrategies(root)
-        return BackupImportResult(records, reviews, tracks, strategies)
+        return BackupImportResult(records, reviews, tracks, lessons, strategies)
     }
 
     private fun parseRecords(root: JsonObject): List<TradeRecord> {
@@ -263,6 +277,12 @@ class ImportExportHelper(private val context: Context) {
         if (!root.has("trackLogs")) return emptyList()
         val type = object : TypeToken<List<TrackLog>>() {}.type
         return gson.fromJson(root.get("trackLogs"), type) ?: emptyList()
+    }
+
+    private fun parseLessons(root: JsonObject): List<LessonLog> {
+        if (!root.has("lessonLogs")) return emptyList()
+        val type = object : TypeToken<List<LessonLog>>() {}.type
+        return gson.fromJson(root.get("lessonLogs"), type) ?: emptyList()
     }
 
     private fun parseStrategies(root: JsonObject): List<StrategyGuide> {

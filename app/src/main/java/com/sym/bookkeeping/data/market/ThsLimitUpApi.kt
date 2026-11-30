@@ -1,6 +1,7 @@
 package com.sym.bookkeeping.data.market
 
 import android.util.Log
+import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -14,6 +15,7 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.nio.charset.Charset
 import java.util.Calendar
 import java.util.Locale
@@ -529,14 +531,43 @@ class ThsLimitUpApi {
         val blockDeferred = async {
             runCatching { fetchBlockTop() }.getOrElse { emptyList() }
         }
+        val extraDeferred = listOf(
+            async { optionalHot("同花顺飙升") { fetchThsSkyrocket(20) } },
+            async { optionalHot("东财飙升") { fetchEmRiseRank(20) } },
+            async { optionalHot("开盘啦") { fetchKaipanlaHot(30) } },
+            async { optionalHot("淘股吧") { fetchTaogubaHot(30) } },
+            async { optionalHot("选股宝") { fetchXuangubaoHot(30) } },
+            async { optionalHot("通达信") { fetchTongdaxinHot(30) } },
+            async { optionalHot("财联社") { fetchClsHot(30) } },
+            async { optionalHot("大智慧") { fetchLooseHot(platform = "大智慧", urls = DAZHIHUI_HOT_URLS) } },
+            async { optionalHot("中信") { fetchLooseHot(platform = "中信", urls = CITIC_HOT_URLS) } }
+        )
+        val extras = extraDeferred.awaitAll().flatten()
+        Log.i(
+            TAG,
+            "龙头热榜 " + extras.groupBy { it.platform }
+                .entries.joinToString(" ") { "${it.key}${it.value.size}" }
+                .ifBlank { "额外平台均未返回" }
+        )
         rankDragonLeaders(
             ladder = ladder,
             upStocks = upStocks,
             emHot = emDeferred.await(),
             xqHot = xqDeferred.await(),
             thsHot = thsDeferred.await(),
-            blocks = blockDeferred.await()
+            blocks = blockDeferred.await(),
+            extras = extras
         )
+    }
+
+    /** 单个平台失败或空榜就跳过，不影响其他平台。 */
+    private fun optionalHot(platform: String, block: () -> List<PlatformHit>): List<PlatformHit> {
+        return runCatching { block() }
+            .onFailure { Log.w(TAG, "$platform 本次忽略", it) }
+            .getOrElse { emptyList() }
+            .also { hits ->
+                if (hits.isEmpty()) Log.i(TAG, "$platform 本次无数据，已忽略")
+            }
     }
 
     private data class HotQuote(
@@ -577,6 +608,14 @@ class ThsLimitUpApi {
         val rankChg: Int,
         val popTag: String,
         val concepts: List<String>
+    )
+
+    private data class PlatformHit(
+        val platform: String,
+        val code: String,
+        val name: String,
+        val rank: Int,
+        val changePct: Double = 0.0
     )
 
     private data class BlockTopStock(
@@ -626,10 +665,10 @@ class ThsLimitUpApi {
      * 同花顺热榜（小时·大家都在看）
      * https://dq.10jqka.com.cn/fuyao/hot_list_data/out/hot_list/v1/stock
      */
-    private fun fetchThsHotRank(limit: Int): List<ThsHotItem> {
+    private fun fetchThsHotRank(limit: Int, listType: String = "normal"): List<ThsHotItem> {
         val url =
             "https://dq.10jqka.com.cn/fuyao/hot_list_data/out/hot_list/v1/stock" +
-                "?stock_type=a&type=hour&list_type=normal"
+                "?stock_type=a&type=hour&list_type=$listType"
         val json = httpGet(
             url = url,
             referer = "https://eq.10jqka.com.cn/"
@@ -660,6 +699,251 @@ class ThsLimitUpApi {
             )
         }
         return out
+    }
+
+    private fun fetchThsSkyrocket(limit: Int): List<PlatformHit> {
+        return fetchThsHotRank(limit, "skyrocket").map {
+            PlatformHit("同花顺飙升", it.code, it.name, it.rank, it.changePct)
+        }
+    }
+
+    /** 东财人气飙升榜，和人气榜不是同一张表。 */
+    private fun fetchEmRiseRank(limit: Int): List<PlatformHit> {
+        val body = """{"appId":"appId01","globalId":"786e4c21-70dc-435a-93bb-38","pageNo":1,"pageSize":$limit}"""
+        val json = httpPost(
+            url = "https://emappdata.eastmoney.com/stockrank/getAllHisRcList",
+            body = body,
+            referer = "https://guba.eastmoney.com/"
+        )
+        val arr = JsonParser.parseString(json).asJsonObject.getAsJsonArray("data") ?: return emptyList()
+        val out = mutableListOf<PlatformHit>()
+        arr.forEach { el ->
+            val o = el.asJsonObject
+            val sc = o.stringOrNull("sc").orEmpty()
+            val code = sc.takeLast(6)
+            if (code.length != 6 || !code.all { it.isDigit() }) return@forEach
+            val rank = o.intOrNull("hrcrk") ?: (out.size + 1)
+            out += PlatformHit("东财飙升", code, "", rank)
+        }
+        return out.sortedBy { it.rank }.take(limit).mapIndexed { i, hit ->
+            hit.copy(rank = i + 1)
+        }
+    }
+
+    /** 开盘啦涨停天梯，按接口顺序取前排。 */
+    private fun fetchKaipanlaHot(limit: Int): List<PlatformHit> {
+        val body = buildString {
+            append("a=GetZhangTingTianTi_W47&c=FuPanLa&PhoneOSNew=1")
+            append("&DeviceID=b1d504d4-b0bc-3891-874d-20f4a2a35979")
+            append("&VerSion=6.2.20.2&apiv=w47&Index=0&st=30&Red=0")
+        }
+        val json = httpPost(
+            url = "https://apphwhq.longhuvip.com/w1/api/index.php",
+            body = body,
+            referer = "https://apppage.longhuvip.com/",
+            contentType = "application/x-www-form-urlencoded; charset=UTF-8",
+            connectTimeoutMs = 6_000,
+            readTimeoutMs = 8_000
+        )
+        val groups = JsonParser.parseString(json).asJsonObject.getAsJsonArray("StockList")
+            ?: return emptyList()
+        val out = mutableListOf<PlatformHit>()
+        groups.forEach { groupEl ->
+            if (!groupEl.isJsonArray) return@forEach
+            groupEl.asJsonArray.forEach { stockEl ->
+                if (!stockEl.isJsonArray) return@forEach
+                val s = stockEl.asJsonArray
+                val code = s.primitiveText(0).filter { it.isDigit() }.takeLast(6)
+                val name = s.primitiveText(1)
+                if (code.length != 6 || name.isBlank()) return@forEach
+                out += PlatformHit("开盘啦", code, name, out.size + 1)
+            }
+        }
+        return out.distinctBy { it.code }.take(limit).mapIndexed { i, hit -> hit.copy(rank = i + 1) }
+    }
+
+    /** 淘股吧热门股票页，页面里的行情链接按出现顺序。 */
+    private fun fetchTaogubaHot(limit: Int): List<PlatformHit> {
+        val html = httpGet(
+            url = "https://www.tgb.cn/search/hotPop",
+            referer = "https://www.tgb.cn/",
+            connectTimeoutMs = 6_000,
+            readTimeoutMs = 8_000
+        )
+        val regex = Regex("""quotes/(?:sz|sh|bj)(\d{6})[^>]*>([^<]{1,16})""")
+        val out = mutableListOf<PlatformHit>()
+        val seen = HashSet<String>()
+        regex.findAll(html).forEach { m ->
+            val code = m.groupValues[1]
+            val name = m.groupValues[2].trim()
+            if (name.isBlank() || name == "股吧" || !seen.add(code)) return@forEach
+            out += PlatformHit("淘股吧", code, name, out.size + 1)
+        }
+        return out.take(limit)
+    }
+
+    /** 选股宝热股池，接口顺序即热度顺序。 */
+    private fun fetchXuangubaoHot(limit: Int): List<PlatformHit> {
+        val json = httpGet(
+            url = "https://flash-api.xuangubao.cn/api/pool/detail?pool_name=hot",
+            referer = "https://xuangubao.cn/",
+            connectTimeoutMs = 6_000,
+            readTimeoutMs = 8_000
+        )
+        val arr = JsonParser.parseString(json).asJsonObject.getAsJsonArray("data") ?: return emptyList()
+        val out = mutableListOf<PlatformHit>()
+        arr.forEach { el ->
+            val o = el.asJsonObject
+            val symbol = o.stringOrNull("symbol").orEmpty()
+            val code = symbol.substringBefore(".").filter { it.isDigit() }.takeLast(6)
+            val name = o.stringOrNull("stock_chi_name").orEmpty()
+            if (code.length != 6 || name.isBlank()) return@forEach
+            val pct = (o.doubleOrNull("change_percent") ?: 0.0) * 100.0
+            out += PlatformHit("选股宝", code, name, out.size + 1, pct)
+            if (out.size >= limit) return out
+        }
+        return out
+    }
+
+    /** 通达信人气榜。listType=0、cycle=0 是「最新」人气，返回顺序即名次。 */
+    private fun fetchTongdaxinHot(limit: Int): List<PlatformHit> {
+        val json = httpPost(
+            url = "https://pul.tdx.com.cn/TQLEX?Entry=JNLPSE.hotStockList",
+            body = """[{"listType":"0","cycle":"0"}]""",
+            referer = "https://pul.tdx.com.cn/site/app/gzhbd/tdx-topsearch/page-main.html",
+            connectTimeoutMs = 6_000,
+            readTimeoutMs = 8_000
+        )
+        val root = runCatching { JsonParser.parseString(json) }.getOrNull() ?: return emptyList()
+        if (!root.isJsonArray) return emptyList()
+        val arr = root.asJsonArray
+        if (arr.size() < 4) return emptyList()
+        val head = arr[0]
+        if (head.isJsonArray && head.asJsonArray.primitiveText(0) != "0") return emptyList()
+        val out = mutableListOf<PlatformHit>()
+        for (i in 3 until arr.size()) {
+            val row = arr[i]
+            if (!row.isJsonArray) continue
+            val cells = row.asJsonArray
+            val code = cells.primitiveText(1).filter { it.isDigit() }.takeLast(6)
+            val name = cells.primitiveText(2).replace(Regex("\\s+"), "")
+            if (code.length != 6 || name.isBlank()) continue
+            val pct = cells.primitiveText(3).toDoubleOrNull() ?: 0.0
+            val rank = cells.primitiveText(10).toIntOrNull()?.takeIf { it > 0 } ?: (out.size + 1)
+            out += PlatformHit("通达信", code, name, rank, pct)
+            if (out.size >= limit) break
+        }
+        return out
+    }
+
+    /** 财联社热股。签名是参数排序后先 SHA-1 再 MD5，不需要登录。 */
+    private fun fetchClsHot(limit: Int): List<PlatformHit> {
+        val params = sortedMapOf(
+            "app" to "CailianpressWeb",
+            "os" to "web",
+            "rn" to "30",
+            "sv" to "8.4.6"
+        )
+        val query = params.entries.joinToString("&") { "${it.key}=${it.value}" }
+        val sign = md5Hex(sha1Hex(query))
+        val json = httpGet(
+            url = "https://www.cls.cn/v1/hot_stock?$query&sign=$sign",
+            referer = "https://www.cls.cn/",
+            connectTimeoutMs = 6_000,
+            readTimeoutMs = 8_000,
+            // 手机浏览器标识会落到分享页，桌面标识才返回热股 JSON。
+            userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        )
+        val root = runCatching { JsonParser.parseString(json).asJsonObject }.getOrNull()
+            ?: return emptyList()
+        val errno = root.get("errno")?.takeIf { it.isJsonPrimitive }?.asJsonPrimitive
+        val ok = when {
+            errno == null -> false
+            errno.isNumber -> errno.asInt == 0
+            else -> errno.asString == "0"
+        }
+        if (!ok) return emptyList()
+        val arr = root.getAsJsonArray("data") ?: return emptyList()
+        val out = mutableListOf<PlatformHit>()
+        arr.forEach { el ->
+            if (!el.isJsonObject) return@forEach
+            val stockEl = el.asJsonObject.get("stock")
+            if (stockEl == null || !stockEl.isJsonObject) return@forEach
+            val stock = stockEl.asJsonObject
+            val code = stock.stringOrNull("StockID").orEmpty().filter { it.isDigit() }.takeLast(6)
+            val name = stock.stringOrNull("name").orEmpty().replace(Regex("\\s+"), "")
+            if (code.length != 6 || name.isBlank()) return@forEach
+            val pct = stock.doubleOrNull("RiseRange") ?: 0.0
+            out += PlatformHit("财联社", code, name, out.size + 1, pct)
+            if (out.size >= limit) return out
+        }
+        return out
+    }
+
+    private fun sha1Hex(text: String): String = digestHex("SHA-1", text)
+
+    private fun md5Hex(text: String): String = digestHex("MD5", text)
+
+    private fun digestHex(algorithm: String, text: String): String {
+        val bytes = MessageDigest.getInstance(algorithm).digest(text.toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * 大智慧、中信没有稳定公开榜。试几个地址，解析不出股票就当这次没有。
+     */
+    private fun fetchLooseHot(platform: String, urls: List<String>): List<PlatformHit> {
+        for (url in urls) {
+            val json = runCatching {
+                httpGet(
+                    url = url,
+                    referer = url,
+                    connectTimeoutMs = 5_000,
+                    readTimeoutMs = 6_000
+                )
+            }.getOrNull() ?: continue
+            val trimmed = json.trimStart()
+            if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) continue
+            val hits = parseLooseHotList(trimmed, platform, 30)
+            if (hits.isNotEmpty()) return hits
+        }
+        return emptyList()
+    }
+
+    private fun parseLooseHotList(json: String, platform: String, limit: Int): List<PlatformHit> {
+        val root = runCatching { JsonParser.parseString(json) }.getOrNull() ?: return emptyList()
+        val found = mutableListOf<PlatformHit>()
+        val seen = HashSet<String>()
+        fun walk(el: JsonElement) {
+            if (found.size >= limit) return
+            when {
+                el.isJsonObject -> {
+                    val o = el.asJsonObject
+                    val raw = listOf("code", "stockCode", "stockcode", "Code", "SEC_CODE")
+                        .firstNotNullOfOrNull { o.stringOrNull(it) }
+                        .orEmpty()
+                    val code = raw.filter { it.isDigit() }.takeLast(6)
+                    val name = listOf("name", "stockName", "stock_name", "Name", "SEC_NAME")
+                        .firstNotNullOfOrNull { o.stringOrNull(it)?.takeIf { n -> n.isNotBlank() } }
+                        .orEmpty()
+                    if (code.length == 6 && name.isNotBlank() && seen.add(code)) {
+                        found += PlatformHit(platform, code, name, found.size + 1)
+                    }
+                    o.entrySet().forEach { walk(it.value) }
+                }
+                el.isJsonArray -> el.asJsonArray.forEach { walk(it) }
+            }
+        }
+        walk(root)
+        return found
+    }
+
+    private fun JsonArray.primitiveText(index: Int): String {
+        if (index !in 0 until size()) return ""
+        val el = get(index)
+        if (!el.isJsonPrimitive) return ""
+        val p = el.asJsonPrimitive
+        return if (p.isString) p.asString else p.asNumber.toString()
     }
 
     /** 雪球 A 股热股榜 type=12 */
@@ -700,6 +984,16 @@ class ThsLimitUpApi {
 
     private fun fetchEmQuotes(codes: List<String>): Map<String, HotQuote> {
         if (codes.isEmpty()) return emptyMap()
+        val map = mutableMapOf<String, HotQuote>()
+        codes.distinct().chunked(40).forEach { batch ->
+            runCatching { fetchEmQuotesBatch(batch) }
+                .onSuccess { map.putAll(it) }
+                .onFailure { Log.w(TAG, "em quotes batch ${batch.size} failed", it) }
+        }
+        return map
+    }
+
+    private fun fetchEmQuotesBatch(codes: List<String>): Map<String, HotQuote> {
         val secids = codes.joinToString(",") { code ->
             val mkt = if (code.startsWith("6")) "1" else "0"
             "$mkt.$code"
@@ -764,7 +1058,8 @@ class ThsLimitUpApi {
         emHot: List<EmHotItem>,
         xqHot: List<XueqiuHotItem>,
         thsHot: List<ThsHotItem>,
-        blocks: List<BlockTopStock>
+        blocks: List<BlockTopStock>,
+        extras: List<PlatformHit> = emptyList()
     ): List<DragonLeader> {
         val ladderByCode = mutableMapOf<String, Pair<Int, String>>()
         ladder.forEach { level ->
@@ -784,17 +1079,8 @@ class ThsLimitUpApi {
         val xqByCode = xqHot.associateBy { it.code }
         val thsByCode = thsHot.associateBy { it.code }
         val upByCode = upStocks.associateBy { it.code }
-
-        // 补行情：候选里没有完整量价的再拉一遍
-        val needQuote = LinkedHashSet<String>().apply {
-            addAll(emHot.map { it.code })
-            addAll(xqHot.take(20).map { it.code })
-            addAll(thsHot.take(25).map { it.code })
-            addAll(blockByCode.keys)
-            addAll(ladderByCode.keys)
-            addAll(upStocks.take(40).map { it.code })
-        }
-        val quotes = fetchEmQuotes(needQuote.toList())
+        val extraByPlatform = extras.groupBy { it.platform }
+            .mapValues { (_, list) -> list.associateBy { it.code } }
 
         val codes = LinkedHashSet<String>().apply {
             addAll(emHot.take(20).map { it.code })
@@ -803,7 +1089,12 @@ class ThsLimitUpApi {
             addAll(ladderByCode.keys)
             // 强势概念前列（更能带板块）
             addAll(blocks.filter { it.conceptLimitUp >= 5 && it.orderInConcept <= 2 }.map { it.code })
+            addAll(extras.map { it.code })
         }
+        // 只给候选补行情。板块里每只票都请求会把链接拉断，整段龙头会被当成没有数据。
+        val quotes = runCatching { fetchEmQuotes(codes.toList()) }
+            .onFailure { Log.w(TAG, "leader quotes failed", it) }
+            .getOrElse { emptyMap() }
 
         data class Cand(val score: Double, val leader: DragonLeader)
 
@@ -815,6 +1106,7 @@ class ThsLimitUpApi {
             val ladderPair = ladderByCode[code]
             val up = upByCode[code]
             val q = quotes[code] ?: em?.quote
+            val extraHit = extraByPlatform.values.firstNotNullOfOrNull { it[code] }
 
             val continueNum = maxOf(
                 ladderPair?.first ?: 0,
@@ -827,6 +1119,7 @@ class ThsLimitUpApi {
                 ths != null && kotlin.math.abs(ths.changePct) > 0.01 -> ths.changePct
                 block != null -> block.changePct
                 xq != null -> xq.changePct
+                extraHit != null && kotlin.math.abs(extraHit.changePct) > 0.01 -> extraHit.changePct
                 else -> 0.0
             }
             val amountYi = q?.amountYi?.takeIf { it > 0 }
@@ -847,6 +1140,7 @@ class ThsLimitUpApi {
                 ?: block?.name?.ifBlank { null }
                 ?: em?.name?.ifBlank { null }
                 ?: xq?.name?.ifBlank { null }
+                ?: extraHit?.name?.ifBlank { null }
                 ?: code
             val highLabel = when {
                 !up?.highDays.isNullOrBlank() -> up!!.highDays
@@ -885,9 +1179,15 @@ class ThsLimitUpApi {
                 if (it.rankChg < 0) score -= 2.0
                 if (it.popTag.contains("板") || it.popTag.contains("涨停")) score += 4.0
             }
-            val hotPlatforms = listOfNotNull(em, xq, ths).size
+            var hotPlatforms = listOfNotNull(em, xq, ths).size
+            extraByPlatform.forEach { (_, map) ->
+                val hit = map[code] ?: return@forEach
+                hotPlatforms += 1
+                score += (22 - hit.rank).coerceAtLeast(0) * 2.2
+            }
             if (hotPlatforms >= 2) score += 16.0
-            if (hotPlatforms >= 3) score += 14.0 // 三平台共振
+            if (hotPlatforms >= 3) score += 14.0
+            if (hotPlatforms >= 5) score += 8.0
 
             // —— 板块带动（核心）——
             block?.let {
@@ -955,10 +1255,10 @@ class ThsLimitUpApi {
                 em?.let { add("东财#${it.rank}") }
                 xq?.let { add("雪球#${it.rank}") }
                 ths?.let { add("同花顺#${it.rank}") }
-                when {
-                    hotPlatforms >= 3 -> add("三平台共振")
-                    hotPlatforms >= 2 -> add("双平台人气")
+                extraByPlatform.forEach { (platform, map) ->
+                    map[code]?.let { add("$platform#${it.rank}") }
                 }
+                if (hotPlatforms >= 2) add("${hotPlatforms}个平台")
                 if (block != null && block.orderInConcept <= 1 && conceptLu >= 5) add("板块龙")
                 if (continueNum >= 2) add("${continueNum}连板")
                 else if (continueNum == 1) add("首板")
@@ -990,7 +1290,8 @@ class ThsLimitUpApi {
                     conceptLimitUp = conceptLu,
                     reason = reason,
                     score = score.toInt(),
-                    tags = tags.distinct()
+                    tags = tags.distinct(),
+                    platformRanks = tags.filter { '#' in it }
                 )
             )
         }.sortedByDescending { it.score }
@@ -1324,14 +1625,21 @@ class ThsLimitUpApi {
     private fun httpGet(
         url: String,
         referer: String = "https://data.10jqka.com.cn/mobile/limitup/v2/index.html",
-        charset: String = "UTF-8"
+        charset: String = "UTF-8",
+        connectTimeoutMs: Int = 12_000,
+        readTimeoutMs: Int = 15_000,
+        userAgent: String = USER_AGENT
     ): String = httpRequest(
         url = url,
         method = "GET",
         body = null,
         referer = referer,
         cookieJar = false,
-        charset = charset
+        charset = charset,
+        contentType = null,
+        connectTimeoutMs = connectTimeoutMs,
+        readTimeoutMs = readTimeoutMs,
+        userAgent = userAgent
     )
 
     private fun httpGetWithCookies(
@@ -1350,14 +1658,20 @@ class ThsLimitUpApi {
     private fun httpPost(
         url: String,
         body: String,
-        referer: String
+        referer: String,
+        contentType: String = "application/json; charset=utf-8",
+        connectTimeoutMs: Int = 12_000,
+        readTimeoutMs: Int = 15_000
     ): String = httpRequest(
         url = url,
         method = "POST",
         body = body,
         referer = referer,
         cookieJar = false,
-        charset = "UTF-8"
+        charset = "UTF-8",
+        contentType = contentType,
+        connectTimeoutMs = connectTimeoutMs,
+        readTimeoutMs = readTimeoutMs
     )
 
     private fun httpRequest(
@@ -1366,16 +1680,20 @@ class ThsLimitUpApi {
         body: String?,
         referer: String,
         cookieJar: Boolean,
-        charset: String
+        charset: String,
+        contentType: String? = "application/json; charset=utf-8",
+        connectTimeoutMs: Int = 12_000,
+        readTimeoutMs: Int = 15_000,
+        userAgent: String = USER_AGENT
     ): String {
         val host = runCatching { URL(url).host }.getOrDefault("")
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
-            connectTimeout = 12_000
-            readTimeout = 15_000
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
             doInput = true
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", USER_AGENT)
+            setRequestProperty("User-Agent", userAgent)
             setRequestProperty("Referer", referer)
             setRequestProperty("Accept", "application/json, text/plain, */*")
             setRequestProperty("Accept-Encoding", "identity")
@@ -1389,7 +1707,9 @@ class ThsLimitUpApi {
             }
             if (body != null) {
                 doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                if (!contentType.isNullOrBlank()) {
+                    setRequestProperty("Content-Type", contentType)
+                }
             }
         }
         try {
@@ -1564,6 +1884,16 @@ class ThsLimitUpApi {
         private const val FILTER = "HS,GEM2STAR"
         private const val FIELDS =
             "199112,10,9001,330323,330324,330325,9002,330329,133971,133970,1968584,3475914,9003,9004"
+        private val DAZHIHUI_HOT_URLS = listOf(
+            "https://mnews.gw.com.cn/wap/data/ipad/stock/hot/1.json",
+            "https://guba.gw.com.cn/interface/getHotStock.do?page=1&size=30",
+            "https://m.gw.com.cn/api/hotstock"
+        )
+        private val CITIC_HOT_URLS = listOf(
+            "https://xet.citics.com/api/v1/stock/hotRank",
+            "https://kong.citics.com/market/hotstock",
+            "https://wealth.csc108.com/api/stock/hot"
+        )
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
         /** 东财历史 K 多节点，并发时易断，轮询重试 */

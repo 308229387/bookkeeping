@@ -1,5 +1,6 @@
 package com.sym.bookkeeping.ui.journal
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Card
@@ -32,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sym.bookkeeping.data.LessonLog
 import com.sym.bookkeeping.data.ReviewLog
 import com.sym.bookkeeping.data.TrackLog
 import com.sym.bookkeeping.ui.TradeViewModel
@@ -40,7 +43,8 @@ import com.sym.bookkeeping.ui.util.formatDate
 
 private enum class JournalTab(val label: String) {
     Track("跟踪日志"),
-    Review("复盘日志")
+    Review("复盘日志"),
+    Lesson("经验教训")
 }
 
 @Composable
@@ -48,11 +52,13 @@ fun JournalScreen(
     viewModel: TradeViewModel,
     onTrackClick: (Long) -> Unit,
     onTrackAdd: () -> Unit,
-    onReviewClick: (Long) -> Unit
+    onReviewClick: (Long) -> Unit,
+    onLessonClick: (Long) -> Unit
 ) {
     var tab by rememberSaveable { mutableStateOf(JournalTab.Track) }
     val trackLogs by viewModel.trackLogs.collectAsStateWithLifecycle()
     val reviewLogs by viewModel.reviewLogs.collectAsStateWithLifecycle()
+    val lessonLogs by viewModel.lessonLogs.collectAsStateWithLifecycle()
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -63,12 +69,15 @@ fun JournalScreen(
             Spacer(Modifier.height(8.dp))
             Text("日志", style = MaterialTheme.typography.headlineMedium)
             Text(
-                text = "跟踪日志 = 推荐标的（未成交）；已成交请看「记录」",
+                text = "跟踪是未成交推荐，复盘是盘面，经验教训是事后要记住的错法",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 JournalTab.entries.forEach { item ->
                     FilterChip(
                         selected = tab == item,
@@ -87,6 +96,10 @@ fun JournalScreen(
                 JournalTab.Review -> ReviewJournalList(
                     logs = reviewLogs,
                     onItemClick = onReviewClick
+                )
+                JournalTab.Lesson -> LessonJournalList(
+                    logs = lessonLogs,
+                    onItemClick = onLessonClick
                 )
             }
         }
@@ -219,6 +232,69 @@ private fun ReviewJournalList(
                         text = log.content,
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 8,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "点击查看全文",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LessonJournalList(
+    logs: List<LessonLog>,
+    onItemClick: (Long) -> Unit
+) {
+    if (logs.isEmpty()) {
+        EmptyState(
+            title = "暂无经验教训",
+            subtitle = "条件单忘撤、后排冲板这类事后教训记在这里",
+            modifier = Modifier.fillMaxSize()
+        )
+        return
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        items(logs, key = { "ls-${it.id}" }) { log ->
+            Card(
+                onClick = { onItemClick(log.id) },
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = formatDate(log.lessonDate),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = log.title.ifBlank { "经验教训" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "经验教训",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = log.content,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 6,
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(6.dp))
