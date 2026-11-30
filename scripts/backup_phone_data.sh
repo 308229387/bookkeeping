@@ -39,3 +39,4 @@ fi
 printf '%s\n%s\n' "$DAY" "$DEST" > "$ROOT/backups/LAST_BACKUP.txt"
 echo "已备份 $DEST"
 sqlite3 "$DEST/bookkeeping.db" "PRAGMA user_version; SELECT 'trades', COUNT(*) FROM trade_records; SELECT 'dragons', COUNT(*) FROM dragon_leader_days; SELECT 'reviews', COUNT(*) FROM review_logs;"
+rm -f "$DEST/bookkeeping.db-wal" "$DEST/bookkeeping.db-shm"
