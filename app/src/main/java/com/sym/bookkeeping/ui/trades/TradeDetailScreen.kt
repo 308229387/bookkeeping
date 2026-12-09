@@ -145,6 +145,56 @@ private fun TradeDetailContent(
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary
         )
+        if (record.limitUpStatus.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "涨停状态 · ${record.limitUpStatus}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (record.buyPoint.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "买点 · ${record.buyPoint}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (record.stockNature.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "股性 · ${record.stockNature}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        val chartPaths = record.chartImagePaths()
+        if (chartPaths.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = if (chartPaths.size > 1) "K线记录（可左右滑动）" else "K线记录",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(8.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                TradeChartPager(
+                    relativePaths = chartPaths,
+                    contentDescription = "${record.symbol} K线",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .padding(6.dp),
+                    contentScale = ContentScale.FillWidth
+                )
+            }
+        }
 
         Spacer(Modifier.height(16.dp))
         Card(
@@ -167,33 +217,16 @@ private fun TradeDetailContent(
                 DetailMetricRow(label = "盈亏比(去税费)", value = formatRatio(record.riskRewardRatio))
                 DetailMetricRow(label = "持股数", value = formatShareCount(record.shareCount))
                 DetailMetricRow(label = "税费", value = formatFee(record.fee))
+                if (record.limitUpStatus.isNotBlank()) {
+                    DetailMetricRow(label = "涨停状态", value = record.limitUpStatus)
+                }
+                if (record.buyPoint.isNotBlank()) {
+                    DetailMetricRow(label = "买点", value = record.buyPoint)
+                }
+                if (record.stockNature.isNotBlank()) {
+                    DetailMetricRow(label = "股性", value = record.stockNature)
+                }
                 DetailMetricRow(label = "交易日期", value = formatDate(record.tradeDate))
-            }
-        }
-
-        val chartPaths = record.chartImagePaths()
-        if (chartPaths.isNotEmpty()) {
-            Spacer(Modifier.height(20.dp))
-            Text(
-                text = if (chartPaths.size > 1) "K线记录（可左右滑动）" else "K线记录",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(8.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-            ) {
-                TradeChartPager(
-                    relativePaths = chartPaths,
-                    contentDescription = "${record.symbol} K线",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .padding(6.dp),
-                    contentScale = ContentScale.FillWidth
-                )
             }
         }
 

@@ -37,6 +37,10 @@ class BookkeepingApp : Application() {
                 repository.seedConditionLessonIfNeeded()
                 prefs.edit().putBoolean("condition_20261130", true).apply()
             }
+            if (!prefs.getBoolean("jiuyang_lesson_20261201_v2", false)) {
+                repository.seedJiuyangLessonIfNeeded()
+                prefs.edit().putBoolean("jiuyang_lesson_20261201_v2", true).apply()
+            }
         }
     }
 }

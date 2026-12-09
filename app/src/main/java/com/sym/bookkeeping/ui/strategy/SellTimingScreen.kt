@@ -22,24 +22,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.sym.bookkeeping.data.BuySeal
-import com.sym.bookkeeping.data.NextOpen
+import com.sym.bookkeeping.data.BuyDayClose
 import com.sym.bookkeeping.data.SellTiming
+import com.sym.bookkeeping.data.StockRole
 
 @Composable
 fun SellTimingScreen() {
-    var buyName by rememberSaveable { mutableStateOf(BuySeal.Strong.name) }
-    var openName by rememberSaveable { mutableStateOf(NextOpen.Flat.name) }
-    val buy = BuySeal.entries.firstOrNull { it.name == buyName } ?: BuySeal.Strong
-    val open = NextOpen.entries.firstOrNull { it.name == openName } ?: NextOpen.Flat
-    val plan = SellTiming.plan(buy, open)
+    var roleName by rememberSaveable { mutableStateOf(StockRole.CorePopular.name) }
+    var closeName by rememberSaveable { mutableStateOf(BuyDayClose.LimitOrRed.name) }
+    val role = StockRole.entries.firstOrNull { it.name == roleName } ?: StockRole.CorePopular
+    val allowedCloses = SellTiming.closesFor(role)
+    val close = allowedCloses.firstOrNull { it.name == closeName } ?: allowedCloses.first()
+    val plan = SellTiming.plan(role, close)
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            text = "断板反包。买入当天按封单、封板时间、开板回封次数三条一起看，再对第二天开盘。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        SellTiming.premise.forEach { line ->
+            Text(
+                text = line,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Text("总表", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        SellTiming.summaryRows.forEach { row ->
+            Text(
+                text = "· $row",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
         SellTiming.clocks.forEach { rule ->
             Text(
                 text = "${rule.name}：${rule.body}",
@@ -53,22 +66,26 @@ fun SellTimingScreen() {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Text("买入当天", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-        ChipRow(items = BuySeal.entries.map { it.name to it.label }, selected = buy.name) {
-            buyName = it
+        Text("标的角色", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        ChipRow(items = StockRole.entries.map { it.name to it.label }, selected = role.name) {
+            roleName = it
+            val next = SellTiming.closesFor(
+                StockRole.entries.firstOrNull { r -> r.name == it } ?: StockRole.CorePopular
+            ).first()
+            closeName = next.name
         }
         Text(
-            text = buy.hint,
+            text = role.hint,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Text("第二天开盘", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-        ChipRow(items = NextOpen.entries.map { it.name to it.label }, selected = open.name) {
-            openName = it
+        Text("买入当日", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        ChipRow(items = allowedCloses.map { it.name to it.label }, selected = close.name) {
+            closeName = it
         }
         Text(
-            text = open.hint,
+            text = close.hint,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -80,13 +97,13 @@ fun SellTimingScreen() {
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "${buy.label} · ${open.label}",
+                    text = plan.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 PlanBlock(title = "关注", body = plan.watch)
                 PlanBlock(title = "怎么卖", body = plan.sell)
-                PlanBlock(title = "放大利润", body = plan.extend)
+                PlanBlock(title = "补充", body = plan.note)
             }
         }
         Spacer(Modifier.height(12.dp))

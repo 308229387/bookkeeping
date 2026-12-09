@@ -14,37 +14,9 @@ object StrategyDiagramCatalog {
         StrategyDiagram(
             id = "duanban_fanbao",
             title = "断板反包",
-            subtitle = "断板放量之后，回封确认再买，次日冲高卖",
+            subtitle = "中位调整后再启动，龙头/核心可半路，卡拉米打板确认",
             assetPath = "diagrams/duanban_fanbao.png",
             relatedStrategyId = "duanban_fanbao"
-        ),
-        StrategyDiagram(
-            id = "longtou",
-            title = "龙头战法",
-            subtitle = "分歧转一致再买，断板不回封就卖",
-            assetPath = "diagrams/longtou.png",
-            relatedStrategyId = "longtou"
-        ),
-        StrategyDiagram(
-            id = "lianban",
-            title = "连板接力",
-            subtitle = "沿梯队接力，高度塌了或断板就走",
-            assetPath = "diagrams/lianban.png",
-            relatedStrategyId = "lianban"
-        ),
-        StrategyDiagram(
-            id = "qushi_huicai",
-            title = "趋势回踩",
-            subtitle = "回踩均线站稳再买，跌破或硬止损结束",
-            assetPath = "diagrams/qushi_huicai.png",
-            relatedStrategyId = "qushi_huicai"
-        ),
-        StrategyDiagram(
-            id = "ma5_shunshi",
-            title = "5日均线顺势",
-            subtitle = "MA5 拐头向上买，拐头向下卖",
-            assetPath = "diagrams/ma5_shunshi.png",
-            relatedStrategyId = "ma5_shunshi"
         )
     )
 

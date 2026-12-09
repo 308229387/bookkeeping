@@ -50,7 +50,7 @@ object StrategyCatalog {
             ?: all.find { it.id == id }
             ?: EmotionPlaybooks.findById(id)
 
-    /** 编辑交易时只选这五种手法。旧记录上的其他手法仍保留，避免打开编辑页时被清掉。 */
+    /** 编辑交易时只选当前手法。旧记录上的其他手法仍保留，避免打开编辑页时被清掉。 */
     fun tradeMethodChoices(current: String = ""): List<String> {
         val names = CoreMethods.names.toMutableList()
         val currentName = current.trim()

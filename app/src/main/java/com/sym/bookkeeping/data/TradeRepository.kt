@@ -261,6 +261,24 @@ MA20 多头 + 回踩站回 MA10 才考虑出手；出手后到「记录」记账
         )
     }
 
+    /** 九阳这篇（带日K）。是否只写一次由调用方记。 */
+    suspend fun seedJiuyangLessonIfNeeded() {
+        if (lessonLogDao.countByTitle(JIUYANG_LESSON_TITLE) > 0) return
+        // 纠正误写成「反K线」的旧标题
+        lessonLogDao.deleteByTitle(JIUYANG_LESSON_OLD_TITLE)
+        val now = JIUYANG_LESSON_DATE
+        lessonLogDao.insert(
+            LessonLog(
+                title = JIUYANG_LESSON_TITLE,
+                content = JIUYANG_LESSON_BODY,
+                imagePath = JIUYANG_LESSON_IMAGE,
+                lessonDate = now,
+                createdAt = now,
+                updatedAt = now
+            )
+        )
+    }
+
     companion object {
         const val CONDITION_LESSON_TITLE = "创源股份条件单忘撤"
         const val CONDITION_LESSON_IMAGE = "lesson_charts/20261130_condition.jpg"
@@ -271,6 +289,18 @@ MA20 多头 + 回踩站回 MA10 才考虑出手；出手后到「记录」记账
             1. 加条件单的，必须得在自选中。
             2. 观察如果均线没上来，要及时撤掉。
             3. 下午还不涨停，也要撤条件单。不然忘了，后排冲板爆头，亏损严重。
+        """.trimIndent()
+
+        const val JIUYANG_LESSON_OLD_TITLE = "九阳股份反K线节奏"
+        const val JIUYANG_LESSON_TITLE = "九阳股份大亏：节奏与盈亏比"
+        const val JIUYANG_LESSON_IMAGE = "lesson_charts/20261201_jiuyang_fank.jpg"
+        const val JIUYANG_LESSON_DATE = 1796108400000L
+        val JIUYANG_LESSON_BODY = """
+            九阳股份 002242。11月30日板买入，12月1日跌停开出，去税费约 −10%。日K附在上面。
+
+            1. 要注意节奏。高度堆到后期，再上一板空间往往不够。
+            2. 后期盈亏比不太合适的时候，别太轻易上：亏起来容易是一个板，赚的却只剩半截。
+            3. 这次大亏记成节奏错了，对照日K看位置，不要只盯着当日板好看。
         """.trimIndent()
     }
 }

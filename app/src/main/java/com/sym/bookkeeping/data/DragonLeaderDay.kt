@@ -6,7 +6,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.sym.bookkeeping.data.market.DragonLeader
 
-/** 某一交易日的龙一、龙二、龙三。同一天只留最后一次。 */
+/** 某一交易日的龙头与热门股（最多 10 只）。同一天只留最后一次。 */
 @Entity(tableName = "dragon_leader_days")
 data class DragonLeaderDay(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,

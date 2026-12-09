@@ -150,9 +150,9 @@ data class GlobalIndexQuote(
     val timeText: String = ""
 )
 
-/** 综合多平台人气 + 量价市值 + 板块带动评出的人气龙头 */
+/** 综合多平台人气 + 量价市值 + 板块带动评出的人气龙头 / 热门股 */
 data class DragonLeader(
-    /** 1=龙一 2=龙二 3=龙三 */
+    /** 1=龙一 2=龙二 3=龙三；4～10=热门股 */
     val rank: Int,
     val code: String,
     val name: String,
@@ -218,7 +218,7 @@ data class LimitFocusResult(
     val breadthDays: List<MarketBreadthDay> = emptyList(),
     /** 上证 / 深成 / 创业 近十日指数（新→旧） */
     val indices: List<IndexSeries> = emptyList(),
-    /** 龙一 / 龙二 / 龙三 */
+    /** 龙一～龙三 + 热门股（最多 10） */
     val leaders: List<DragonLeader> = emptyList(),
     /** 当日最强概念（含龙一龙二） */
     val conceptBoards: List<ConceptBoard> = emptyList(),

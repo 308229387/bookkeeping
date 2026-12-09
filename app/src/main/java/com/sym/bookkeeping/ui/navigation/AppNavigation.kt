@@ -120,10 +120,15 @@ fun BookkeepingAppNav(viewModel: TradeViewModel) {
             }
         }
     ) { innerPadding ->
+        // 详情页自带 TopAppBar，再吃外层 statusBar padding 会把标题顶得过高
         NavHost(
             navController = navController,
             startDestination = TopDest.Trades.route,
-            modifier = Modifier.padding(innerPadding)
+            modifier = if (showBottomBar) {
+                Modifier.padding(innerPadding)
+            } else {
+                Modifier
+            }
         ) {
             composable(TopDest.Trades.route) {
                 TradeListScreen(

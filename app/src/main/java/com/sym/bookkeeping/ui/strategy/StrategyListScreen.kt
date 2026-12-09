@@ -38,8 +38,8 @@ import com.sym.bookkeeping.data.StrategyGuide
 fun StrategyListScreen(
     onOpenDetail: (String) -> Unit
 ) {
-    var page by rememberSaveable { mutableStateOf(StrategyPage.Buy.name) }
-    val current = StrategyPage.entries.firstOrNull { it.name == page } ?: StrategyPage.Buy
+    var page by rememberSaveable { mutableStateOf(StrategyPage.Mindset.name) }
+    val current = StrategyPage.entries.firstOrNull { it.name == page } ?: StrategyPage.Mindset
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -59,18 +59,33 @@ fun StrategyListScreen(
         }
         Spacer(Modifier.height(12.dp))
         when (current) {
+            StrategyPage.Mindset -> {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    TradingMindsetScreen()
+                }
+            }
             StrategyPage.Buy -> {
-                Text(
-                    text = "暂时只用这五种手法。点进去看环境、心理、量价、时空和买卖点。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 24.dp, top = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CoreMethods.premise.forEach { line ->
+                                Text(
+                                    text = "· $line",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
                     items(CoreMethods.guides, key = { it.id }) { guide ->
                         StrategyListCard(guide = guide, onClick = { onOpenDetail(guide.id) })
                     }
@@ -90,6 +105,7 @@ fun StrategyListScreen(
 }
 
 private enum class StrategyPage(val label: String) {
+    Mindset("核心思路"),
     Buy("买入手法"),
     Sell("卖出时机")
 }

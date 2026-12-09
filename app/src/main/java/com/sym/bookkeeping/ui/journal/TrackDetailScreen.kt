@@ -82,12 +82,12 @@ fun TrackDetailScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
+                .padding(top = 4.dp)
         ) {
-            Spacer(Modifier.height(8.dp))
             Text(
                 text = log.symbol,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
             )
             Spacer(Modifier.height(4.dp))
             Text(

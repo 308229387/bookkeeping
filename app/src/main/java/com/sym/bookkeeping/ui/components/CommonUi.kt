@@ -86,7 +86,21 @@ fun TradeRecordCard(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = record.method.ifBlank { "未分类手法" },
+                        text = buildString {
+                            append(record.method.ifBlank { "未分类手法" })
+                            if (record.limitUpStatus.isNotBlank()) {
+                                append(" · ")
+                                append(record.limitUpStatus)
+                            }
+                            if (record.buyPoint.isNotBlank()) {
+                                append(" · ")
+                                append(record.buyPoint)
+                            }
+                            if (record.stockNature.isNotBlank()) {
+                                append(" · ")
+                                append(record.stockNature)
+                            }
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )

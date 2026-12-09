@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.sym.bookkeeping.BookkeepingApp
+import com.sym.bookkeeping.data.BuyPoint
 import com.sym.bookkeeping.data.DragonLeaderDayRecord
 import com.sym.bookkeeping.data.AnalysisCalculator
 import com.sym.bookkeeping.data.ImportExportHelper
@@ -84,22 +85,34 @@ data class TradeListUiState(
     val query: String = "",
     val selectedMethod: String? = null,
     val methods: List<String> = emptyList(),
+    val selectedLimitUpStatus: String? = null,
+    val selectedBuyPoint: String? = null,
+    val selectedStockNature: String? = null,
     val sort: TradeSort = TradeSort.DateDesc,
     val timeRange: TradeTimeRange = TradeTimeRange.All
 ) {
-    /** 当前手法/搜索/时间筛选后的集合（未排序） */
+    /** 当前手法/涨停状态/买点/股性/搜索/时间筛选后的集合（未排序） */
     val matched: List<TradeRecord>
         get() {
             val since = timeRange.startMillis()
             return records.filter { record ->
                 val matchMethod = selectedMethod == null || record.method == selectedMethod
+                val matchLimit = selectedLimitUpStatus == null ||
+                    record.limitUpStatus == selectedLimitUpStatus
+                val matchBuyPoint = selectedBuyPoint == null ||
+                    record.buyPoint == selectedBuyPoint
+                val matchNature = selectedStockNature == null ||
+                    record.stockNature == selectedStockNature
                 val matchTime = since == null || record.tradeDate >= since
                 val q = query.trim()
                 val matchQuery = q.isEmpty() ||
                     record.symbol.contains(q, ignoreCase = true) ||
                     record.method.contains(q, ignoreCase = true) ||
+                    record.limitUpStatus.contains(q, ignoreCase = true) ||
+                    record.buyPoint.contains(q, ignoreCase = true) ||
+                    record.stockNature.contains(q, ignoreCase = true) ||
                     record.journal.contains(q, ignoreCase = true)
-                matchMethod && matchTime && matchQuery
+                matchMethod && matchLimit && matchBuyPoint && matchNature && matchTime && matchQuery
             }
         }
 
@@ -150,6 +163,9 @@ class TradeViewModel(
 
     private val query = MutableStateFlow("")
     private val selectedMethod = MutableStateFlow(readSavedMethod())
+    private val selectedLimitUpStatus = MutableStateFlow(readSavedLimitUpStatus())
+    private val selectedBuyPoint = MutableStateFlow(readSavedBuyPoint())
+    private val selectedStockNature = MutableStateFlow(readSavedStockNature())
     private val sort = MutableStateFlow(readSavedSort())
     private val timeRange = MutableStateFlow(readSavedTimeRange())
 
@@ -157,13 +173,27 @@ class TradeViewModel(
     val limitUpState: StateFlow<LimitUpUiState> = _limitUpState.asStateFlow()
     private var limitUpGeneration = 0
 
+    private data class ListFilters(
+        val method: String?,
+        val board: String?,
+        val buy: String?,
+        val nature: String?
+    )
+
     val listState: StateFlow<TradeListUiState> = combine(
         repository.observeAll(),
         repository.observeMethods(),
         query,
-        selectedMethod,
+        combine(
+            selectedMethod,
+            selectedLimitUpStatus,
+            selectedBuyPoint,
+            selectedStockNature
+        ) { method, board, buy, nature ->
+            ListFilters(method, board, buy, nature)
+        },
         combine(sort, timeRange) { sortMode, range -> sortMode to range }
-    ) { records, methods, q, method, sortAndTime ->
+    ) { records, methods, q, filters, sortAndTime ->
         val (sortMode, range) = sortAndTime
         val trades = records.filter {
             it.method != "盘面复盘" && it.symbol != "A股盘面"
@@ -171,8 +201,11 @@ class TradeViewModel(
         TradeListUiState(
             records = trades,
             query = q,
-            selectedMethod = method,
+            selectedMethod = filters.method,
             methods = methods.filter { it != "盘面复盘" },
+            selectedLimitUpStatus = filters.board,
+            selectedBuyPoint = filters.buy,
+            selectedStockNature = filters.nature,
             sort = sortMode,
             timeRange = range
         )
@@ -221,6 +254,21 @@ class TradeViewModel(
         listPrefs.edit().putString(KEY_METHOD, method.orEmpty()).apply()
     }
 
+    fun setSelectedLimitUpStatus(status: String?) {
+        selectedLimitUpStatus.value = status
+        listPrefs.edit().putString(KEY_LIMIT_UP, status.orEmpty()).apply()
+    }
+
+    fun setSelectedBuyPoint(point: String?) {
+        selectedBuyPoint.value = point
+        listPrefs.edit().putString(KEY_BUY_POINT, point.orEmpty()).apply()
+    }
+
+    fun setSelectedStockNature(nature: String?) {
+        selectedStockNature.value = nature
+        listPrefs.edit().putString(KEY_STOCK_NATURE, nature.orEmpty()).apply()
+    }
+
     fun setSort(value: TradeSort) {
         sort.value = value
         listPrefs.edit().putString(KEY_SORT, value.name).apply()
@@ -233,6 +281,18 @@ class TradeViewModel(
 
     private fun readSavedMethod(): String? =
         listPrefs.getString(KEY_METHOD, null)?.takeIf { it.isNotEmpty() }
+
+    private fun readSavedLimitUpStatus(): String? =
+        listPrefs.getString(KEY_LIMIT_UP, null)?.takeIf { it.isNotEmpty() }
+
+    private fun readSavedBuyPoint(): String? {
+        val raw = listPrefs.getString(KEY_BUY_POINT, null)?.takeIf { it.isNotEmpty() } ?: return null
+        // 旧筛选项「打板」并入「涨停」
+        return if (raw == "打板") BuyPoint.LimitUp.label else raw
+    }
+
+    private fun readSavedStockNature(): String? =
+        listPrefs.getString(KEY_STOCK_NATURE, null)?.takeIf { it.isNotEmpty() }
 
     private fun readSavedSort(): TradeSort =
         listPrefs.getString(KEY_SORT, null)
@@ -696,6 +756,9 @@ class TradeViewModel(
     companion object {
         private const val LIST_PREFS = "trade_list_prefs"
         private const val KEY_METHOD = "method"
+        private const val KEY_LIMIT_UP = "limit_up_status"
+        private const val KEY_BUY_POINT = "buy_point"
+        private const val KEY_STOCK_NATURE = "stock_nature"
         private const val KEY_SORT = "sort"
         private const val KEY_TIME = "time"
 

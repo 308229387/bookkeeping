@@ -88,6 +88,7 @@ import kotlin.math.max
 private enum class MarketTab(val label: String) {
     Dashboard("大盘"),
     Concepts("概念行业"),
+    Leaders("龙头"),
     LimitUp("涨停"),
     Overseas("外盘")
 }
@@ -132,7 +133,7 @@ fun LimitUpScreen(viewModel: TradeViewModel) {
                             append(formatDateLabel(f.date))
                             if (f.tradeStatus.isNotBlank()) append(" · ").append(f.tradeStatus)
                         } else {
-                            append("大盘 / 概念行业 / 涨停 / 外盘")
+                            append("大盘 / 概念行业 / 龙头 / 涨停 / 外盘")
                         }
                         if (state.updatedAt > 0L) {
                             append(" · ").append(formatTime(state.updatedAt))
@@ -222,12 +223,16 @@ fun LimitUpScreen(viewModel: TradeViewModel) {
                         onSaveReview = { viewModel.saveLimitUpSnapshotToReview() }
                     )
                     MarketTab.Concepts -> ConceptsTabContent(focus = focus, ready = ready)
-                    MarketTab.LimitUp -> LimitUpTabContent(
+                    MarketTab.Leaders -> LeadersTabContent(
                         focus = focus,
                         ready = ready,
                         dragonDays = dragonDays,
                         leaderDate = leaderDate,
                         onLeaderDateChange = { leaderDate = it }
+                    )
+                    MarketTab.LimitUp -> LimitUpTabContent(
+                        focus = focus,
+                        ready = ready
                     )
                     MarketTab.Overseas -> OverseasTabContent(focus = focus, ready = ready)
                 }
@@ -307,12 +312,37 @@ private fun ConceptsTabContent(focus: LimitFocusResult, ready: LimitSectionReady
 }
 
 @Composable
-private fun LimitUpTabContent(
+private fun LeadersTabContent(
     focus: LimitFocusResult,
     ready: LimitSectionReady,
     dragonDays: List<DragonLeaderDayRecord>,
     leaderDate: String?,
     onLeaderDateChange: (String) -> Unit
+) {
+    LazyColumn(
+        contentPadding = PaddingValues(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(key = "leaders") {
+            if (ready.leaders || dragonDays.isNotEmpty()) {
+                DragonLeadersSection(
+                    focus = focus,
+                    ready = ready,
+                    days = dragonDays,
+                    selectedDate = leaderDate,
+                    onSelectDate = onLeaderDateChange
+                )
+            } else {
+                SectionLoadingCard("龙头 / 热门股加载中…")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LimitUpTabContent(
+    focus: LimitFocusResult,
+    ready: LimitSectionReady
 ) {
     LazyColumn(
         contentPadding = PaddingValues(bottom = 28.dp),
@@ -325,19 +355,6 @@ private fun LimitUpTabContent(
         item(key = "history20") {
             if (ready.recentDays) RecentDaysSection(focus.recentDays)
             else SectionLoadingCard("近二十日涨跌停加载中…")
-        }
-        item(key = "leaders") {
-            if (ready.leaders || dragonDays.isNotEmpty()) {
-                DragonLeadersSection(
-                    focus = focus,
-                    ready = ready,
-                    days = dragonDays,
-                    selectedDate = leaderDate,
-                    onSelectDate = onLeaderDateChange
-                )
-            } else {
-                SectionLoadingCard("龙头股（人气+连板）加载中…")
-            }
         }
         item(key = "ladder") {
             if (ready.core) {
@@ -569,12 +586,12 @@ private fun DragonLeadersSection(
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
-                "龙头股 · 龙一龙二龙三",
+                "龙头 · 热门股",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                "同花顺、东财、雪球、开盘啦、淘股吧、选股宝、通达信、财联社、大智慧、中信。连不上的平台本次不计",
+                "最多 10 只：前三龙一龙二龙三，其后为热门股。按各平台出现次数与名次综合打分；同花顺、东财、雪球、开盘啦、淘股吧、选股宝、通达信、财联社、大智慧、中信，连不上的本次不计",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -625,12 +642,13 @@ private fun DragonLeaderCard(leader: DragonLeader) {
         1 -> "龙一"
         2 -> "龙二"
         3 -> "龙三"
-        else -> "龙${leader.rank}"
+        else -> "热门股"
     }
     val accent = when (leader.rank) {
         1 -> RiseRed
         2 -> Color(0xFFEF6C00)
-        else -> RateBlue
+        3 -> RateBlue
+        else -> Color(0xFF6A1B9A)
     }
     val chgColor = when {
         leader.changePct > 0 -> RiseRed

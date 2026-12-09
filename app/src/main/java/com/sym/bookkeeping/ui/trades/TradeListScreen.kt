@@ -40,6 +40,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
+import com.sym.bookkeeping.data.BuyPoint
+import com.sym.bookkeeping.data.LimitUpStatus
+import com.sym.bookkeeping.data.StockNature
 import com.sym.bookkeeping.ui.TradeSort
 import com.sym.bookkeeping.ui.TradeTimeRange
 import com.sym.bookkeeping.ui.TradeViewModel
@@ -58,11 +61,22 @@ fun TradeListScreen(
     val state by viewModel.listState.collectAsStateWithLifecycle()
     var overflowMenu by remember { mutableStateOf(false) }
     val filterActive = state.selectedMethod != null ||
+        state.selectedLimitUpStatus != null ||
+        state.selectedBuyPoint != null ||
+        state.selectedStockNature != null ||
         state.timeRange != TradeTimeRange.All ||
         state.sort != TradeSort.DateDesc
     val summary = state.summary
     val listState = rememberLazyListState()
-    var shown by remember(state.selectedMethod, state.timeRange, state.sort, state.query) {
+    var shown by remember(
+        state.selectedMethod,
+        state.selectedLimitUpStatus,
+        state.selectedBuyPoint,
+        state.selectedStockNature,
+        state.timeRange,
+        state.sort,
+        state.query
+    ) {
         mutableIntStateOf(PAGE_SIZE)
     }
     val total = state.filtered.size
@@ -143,6 +157,90 @@ fun TradeListScreen(
                             )
                         }
                         HorizontalDivider()
+                        MenuSectionLabel("涨停状态")
+                        DropdownMenuItem(
+                            text = { Text("全部") },
+                            onClick = {
+                                viewModel.setSelectedLimitUpStatus(null)
+                                overflowMenu = false
+                            },
+                            trailingIcon = {
+                                if (state.selectedLimitUpStatus == null) {
+                                    Icon(Icons.Default.Check, contentDescription = null)
+                                }
+                            }
+                        )
+                        LimitUpStatus.labels.forEach { status ->
+                            DropdownMenuItem(
+                                text = { Text(status) },
+                                onClick = {
+                                    viewModel.setSelectedLimitUpStatus(status)
+                                    overflowMenu = false
+                                },
+                                trailingIcon = {
+                                    if (state.selectedLimitUpStatus == status) {
+                                        Icon(Icons.Default.Check, contentDescription = null)
+                                    }
+                                }
+                            )
+                        }
+                        HorizontalDivider()
+                        MenuSectionLabel("买点")
+                        DropdownMenuItem(
+                            text = { Text("全部买点") },
+                            onClick = {
+                                viewModel.setSelectedBuyPoint(null)
+                                overflowMenu = false
+                            },
+                            trailingIcon = {
+                                if (state.selectedBuyPoint == null) {
+                                    Icon(Icons.Default.Check, contentDescription = null)
+                                }
+                            }
+                        )
+                        BuyPoint.labels.forEach { point ->
+                            DropdownMenuItem(
+                                text = { Text(point) },
+                                onClick = {
+                                    viewModel.setSelectedBuyPoint(point)
+                                    overflowMenu = false
+                                },
+                                trailingIcon = {
+                                    if (state.selectedBuyPoint == point) {
+                                        Icon(Icons.Default.Check, contentDescription = null)
+                                    }
+                                }
+                            )
+                        }
+                        HorizontalDivider()
+                        MenuSectionLabel("股性")
+                        DropdownMenuItem(
+                            text = { Text("全部股性") },
+                            onClick = {
+                                viewModel.setSelectedStockNature(null)
+                                overflowMenu = false
+                            },
+                            trailingIcon = {
+                                if (state.selectedStockNature == null) {
+                                    Icon(Icons.Default.Check, contentDescription = null)
+                                }
+                            }
+                        )
+                        StockNature.labels.forEach { nature ->
+                            DropdownMenuItem(
+                                text = { Text(nature) },
+                                onClick = {
+                                    viewModel.setSelectedStockNature(nature)
+                                    overflowMenu = false
+                                },
+                                trailingIcon = {
+                                    if (state.selectedStockNature == nature) {
+                                        Icon(Icons.Default.Check, contentDescription = null)
+                                    }
+                                }
+                            )
+                        }
+                        HorizontalDivider()
                         MenuSectionLabel("时间")
                         TradeTimeRange.entries.forEach { option ->
                             DropdownMenuItem(
@@ -179,7 +277,15 @@ fun TradeListScreen(
             }
             Spacer(Modifier.height(6.dp))
 
-            LaunchedEffect(state.selectedMethod, state.timeRange, state.sort, state.query) {
+            LaunchedEffect(
+                state.selectedMethod,
+                state.selectedLimitUpStatus,
+                state.selectedBuyPoint,
+                state.selectedStockNature,
+                state.timeRange,
+                state.sort,
+                state.query
+            ) {
                 if (total > 0) listState.scrollToItem(0)
             }
             LaunchedEffect(listState, shown, total) {
@@ -200,7 +306,7 @@ fun TradeListScreen(
                     subtitle = if (state.records.isEmpty()) {
                         "点击右下角加号，记录一笔交易"
                     } else {
-                        "试试换个手法或时间筛选"
+                        "试试换个手法、涨停状态、买点、股性或时间筛选"
                     },
                     modifier = Modifier.fillMaxSize()
                 )

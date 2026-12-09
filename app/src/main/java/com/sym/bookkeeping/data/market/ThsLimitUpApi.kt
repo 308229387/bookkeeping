@@ -1160,19 +1160,19 @@ class ThsLimitUpApi {
 
             var score = 0.0
 
-            // —— 多平台人气 ——
+            // —— 多平台人气（出现次数 + 名次，热门股主排序依据）——
             em?.let {
-                score += (22 - it.rank).coerceAtLeast(0) * 2.5
+                score += (22 - it.rank).coerceAtLeast(0) * 3.2
                 if (it.rankDelta > 0) score += 4.0
                 if (it.rankDelta < 0) score -= 2.0
             }
             xq?.let {
-                score += (22 - it.rank).coerceAtLeast(0) * 2.2
+                score += (22 - it.rank).coerceAtLeast(0) * 3.0
                 score += (it.hotValue / 2500.0).coerceIn(0.0, 7.0)
             }
             ths?.let {
                 // 同花顺热榜：排名 + 热度值
-                score += (22 - it.rank).coerceAtLeast(0) * 2.7
+                score += (22 - it.rank).coerceAtLeast(0) * 3.4
                 score += (kotlin.math.ln((it.hotRate + 1.0).coerceAtLeast(1.0)) / 3.0)
                     .coerceIn(0.0, 12.0)
                 if (it.rankChg > 0) score += 5.0
@@ -1183,11 +1183,14 @@ class ThsLimitUpApi {
             extraByPlatform.forEach { (_, map) ->
                 val hit = map[code] ?: return@forEach
                 hotPlatforms += 1
-                score += (22 - hit.rank).coerceAtLeast(0) * 2.2
+                score += (22 - hit.rank).coerceAtLeast(0) * 3.0
             }
-            if (hotPlatforms >= 2) score += 16.0
-            if (hotPlatforms >= 3) score += 14.0
-            if (hotPlatforms >= 5) score += 8.0
+            // 出现平台越多越靠前
+            score += hotPlatforms * 10.0
+            if (hotPlatforms >= 2) score += 18.0
+            if (hotPlatforms >= 3) score += 16.0
+            if (hotPlatforms >= 5) score += 12.0
+            if (hotPlatforms >= 7) score += 8.0
 
             // —— 板块带动（核心）——
             block?.let {
@@ -1296,7 +1299,8 @@ class ThsLimitUpApi {
             )
         }.sortedByDescending { it.score }
 
-        return cands.take(3).mapIndexed { i, c -> c.leader.copy(rank = i + 1) }
+        // 前三为龙一龙二龙三，4～10 为热门股（按多平台出现次数与名次综合分）
+        return cands.take(10).mapIndexed { i, c -> c.leader.copy(rank = i + 1) }
     }
 
     private fun parseContinueFromHighDays(highDays: String): Int {

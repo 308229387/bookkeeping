@@ -25,6 +25,9 @@ interface LessonLogDao {
     @Query("SELECT COUNT(*) FROM lesson_logs WHERE title = :title")
     suspend fun countByTitle(title: String): Int
 
+    @Query("DELETE FROM lesson_logs WHERE title = :title")
+    suspend fun deleteByTitle(title: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(log: LessonLog): Long
 

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -46,6 +47,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sym.bookkeeping.data.BuyPoint
+import com.sym.bookkeeping.data.LimitUpStatus
+import com.sym.bookkeeping.data.StockNature
 import com.sym.bookkeeping.data.StrategyCatalog
 import com.sym.bookkeeping.data.TradeMath
 import com.sym.bookkeeping.ui.TradeViewModel
@@ -132,6 +136,69 @@ fun TradeEditScreen(
                         .matchParentSize()
                         .clickable { showMethodPicker = true }
                 )
+            }
+            Text("涨停状态", style = MaterialTheme.typography.labelLarge)
+            Text(
+                text = "买入当天收盘封住选涨停，未封住选炸板",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LimitUpStatus.labels.forEach { status ->
+                    FilterChip(
+                        selected = editing.limitUpStatus == status,
+                        onClick = {
+                            viewModel.updateEditing {
+                                it.copy(
+                                    limitUpStatus = if (it.limitUpStatus == status) "" else status
+                                )
+                            }
+                        },
+                        label = { Text(status) }
+                    )
+                }
+            }
+            Text("买点", style = MaterialTheme.typography.labelLarge)
+            Text(
+                text = "半路＝涨停价前上车；涨停＝摸板/封板/涨停价附近",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BuyPoint.labels.forEach { point ->
+                    FilterChip(
+                        selected = editing.buyPoint == point,
+                        onClick = {
+                            viewModel.updateEditing {
+                                it.copy(
+                                    buyPoint = if (it.buyPoint == point) "" else point
+                                )
+                            }
+                        },
+                        label = { Text(point) }
+                    )
+                }
+            }
+            Text("股性", style = MaterialTheme.typography.labelLarge)
+            Text(
+                text = "人气票＝龙头/核心人气；小卡拉米＝跟风后排",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StockNature.labels.forEach { nature ->
+                    FilterChip(
+                        selected = editing.stockNature == nature,
+                        onClick = {
+                            viewModel.updateEditing {
+                                it.copy(
+                                    stockNature = if (it.stockNature == nature) "" else nature
+                                )
+                            }
+                        },
+                        label = { Text(nature) }
+                    )
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),

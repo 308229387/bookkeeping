@@ -184,7 +184,8 @@ class ImportExportHelper(private val context: Context) {
 
     fun exportToCsv(uri: Uri, records: List<TradeRecord>) {
         val header = listOf(
-            "id", "symbol", "method", "riskRewardRatio", "profit", "fee",
+            "id", "symbol", "method", "limitUpStatus", "buyPoint", "stockNature",
+            "riskRewardRatio", "profit", "fee",
             "shareCount", "journal", "chartImagePath", "tradeDate", "createdAt", "updatedAt"
         ).joinToString(",")
 
@@ -193,6 +194,9 @@ class ImportExportHelper(private val context: Context) {
                 r.id.toString(),
                 csvEscape(r.symbol),
                 csvEscape(r.method),
+                csvEscape(r.limitUpStatus),
+                csvEscape(r.buyPoint),
+                csvEscape(r.stockNature),
                 r.riskRewardRatio.toString(),
                 r.profit.toString(),
                 r.fee.toString(),
@@ -312,19 +316,33 @@ class ImportExportHelper(private val context: Context) {
                 id = 0,
                 symbol = col("symbol", 1),
                 method = col("method", 2),
-                riskRewardRatio = col("riskrewardratio", 3).toDoubleOrNull() ?: 0.0,
-                profit = col("profit", 4).toDoubleOrNull() ?: 0.0,
-                fee = col("fee", 5).toDoubleOrNull() ?: 0.0,
-                shareCount = col("sharecount", 6).toIntOrNull() ?: 0,
-                journal = col("journal", 7),
-                chartImagePath = col("chartimagepath", 8),
-                tradeDate = col("tradedate", 9).toLongOrNull()
+                limitUpStatus = col("limitupstatus"),
+                buyPoint = col("buypoint"),
+                stockNature = col("stocknature"),
+                riskRewardRatio = col("riskrewardratio").toDoubleOrNull()
+                    ?: col("riskrewardratio", 3).toDoubleOrNull()
+                    ?: 0.0,
+                profit = col("profit").toDoubleOrNull()
+                    ?: col("profit", 4).toDoubleOrNull()
+                    ?: 0.0,
+                fee = col("fee").toDoubleOrNull()
+                    ?: col("fee", 5).toDoubleOrNull()
+                    ?: 0.0,
+                shareCount = col("sharecount").toIntOrNull()
+                    ?: col("sharecount", 6).toIntOrNull()
+                    ?: 0,
+                journal = col("journal").ifBlank { col("journal", 7) },
+                chartImagePath = col("chartimagepath").ifBlank { col("chartimagepath", 8) },
+                tradeDate = col("tradedate").toLongOrNull()
+                    ?: col("tradedate", 9).toLongOrNull()
                     ?: col("tradedate", 8).toLongOrNull()
                     ?: System.currentTimeMillis(),
-                createdAt = col("createdat", 10).toLongOrNull()
+                createdAt = col("createdat").toLongOrNull()
+                    ?: col("createdat", 10).toLongOrNull()
                     ?: col("createdat", 9).toLongOrNull()
                     ?: System.currentTimeMillis(),
-                updatedAt = col("updatedat", 11).toLongOrNull()
+                updatedAt = col("updatedat").toLongOrNull()
+                    ?: col("updatedat", 11).toLongOrNull()
                     ?: col("updatedat", 10).toLongOrNull()
                     ?: System.currentTimeMillis()
             )
