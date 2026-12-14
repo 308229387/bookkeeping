@@ -10,10 +10,24 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TradeDao {
-    @Query("SELECT * FROM trade_records ORDER BY tradeDate DESC, id DESC")
+    /**
+     * 同花顺已清仓「按时间」：交易日新的在前，同一天按代码从小到大。
+     */
+    companion object {
+        const val ORDER_BY =
+            "date(tradeDate / 1000, 'unixepoch', 'localtime') DESC, " +
+                "CASE WHEN substr(symbol, -6) GLOB '[0-9][0-9][0-9][0-9][0-9][0-9]' " +
+                "THEN substr(symbol, -6) ELSE symbol END ASC, id ASC"
+        const val LIST_SQL = "SELECT * FROM trade_records ORDER BY $ORDER_BY"
+        const val JOURNAL_SQL =
+            "SELECT * FROM trade_records WHERE journal IS NOT NULL AND TRIM(journal) != '' " +
+                "AND method != '盘面复盘' AND symbol != 'A股盘面' ORDER BY $ORDER_BY"
+    }
+
+    @Query(LIST_SQL)
     fun observeAll(): Flow<List<TradeRecord>>
 
-    @Query("SELECT * FROM trade_records ORDER BY tradeDate DESC, id DESC")
+    @Query(LIST_SQL)
     suspend fun getAll(): List<TradeRecord>
 
     @Query("SELECT * FROM trade_records WHERE id = :id")
@@ -22,15 +36,7 @@ interface TradeDao {
     @Query("SELECT * FROM trade_records WHERE id = :id")
     suspend fun getById(id: Long): TradeRecord?
 
-    @Query(
-        """
-        SELECT * FROM trade_records
-        WHERE journal IS NOT NULL AND TRIM(journal) != ''
-          AND method != '盘面复盘'
-          AND symbol != 'A股盘面'
-        ORDER BY tradeDate DESC, id DESC
-        """
-    )
+    @Query(JOURNAL_SQL)
     fun observeWithJournal(): Flow<List<TradeRecord>>
 
     @Query("SELECT DISTINCT method FROM trade_records WHERE TRIM(method) != '' ORDER BY method ASC")

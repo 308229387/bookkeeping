@@ -33,7 +33,9 @@ import com.sym.bookkeeping.ui.UiMessage
 import com.sym.bookkeeping.ui.analysis.AnalysisScreen
 import com.sym.bookkeeping.ui.journal.JournalScreen
 import com.sym.bookkeeping.ui.journal.LessonDetailScreen
+import com.sym.bookkeeping.ui.journal.LessonEditScreen
 import com.sym.bookkeeping.ui.journal.ReviewDetailScreen
+import com.sym.bookkeeping.ui.journal.ReviewEditScreen
 import com.sym.bookkeeping.ui.journal.TrackDetailScreen
 import com.sym.bookkeeping.ui.journal.TrackEditScreen
 import com.sym.bookkeeping.ui.limitup.LimitUpScreen
@@ -76,7 +78,11 @@ fun BookkeepingAppNav(viewModel: TradeViewModel) {
     } && route?.startsWith("strategy/") != true &&
         route?.startsWith("diagram/") != true &&
         route?.startsWith("review/") != true &&
+        route != "review_edit" &&
+        route?.startsWith("review_edit/") != true &&
         route?.startsWith("lesson/") != true &&
+        route != "lesson_edit" &&
+        route?.startsWith("lesson_edit/") != true &&
         route?.startsWith("track/") != true &&
         route != "track_edit" &&
         route?.startsWith("track_edit/") != true &&
@@ -165,7 +171,15 @@ fun BookkeepingAppNav(viewModel: TradeViewModel) {
                         navController.navigate("track_edit")
                     },
                     onReviewClick = { id -> navController.navigate("review/$id") },
-                    onLessonClick = { id -> navController.navigate("lesson/$id") }
+                    onReviewAdd = {
+                        viewModel.startCreateReview()
+                        navController.navigate("review_edit")
+                    },
+                    onLessonClick = { id -> navController.navigate("lesson/$id") },
+                    onLessonAdd = {
+                        viewModel.startCreateLesson()
+                        navController.navigate("lesson_edit")
+                    }
                 )
             }
             composable(
@@ -218,7 +232,8 @@ fun BookkeepingAppNav(viewModel: TradeViewModel) {
                 LessonDetailScreen(
                     lessonId = id,
                     viewModel = viewModel,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                    onEdit = { editId -> navController.navigate("lesson_edit/$editId") }
                 )
             }
             composable(
@@ -228,6 +243,43 @@ fun BookkeepingAppNav(viewModel: TradeViewModel) {
                 val id = entry.arguments?.getLong("id") ?: 0L
                 ReviewDetailScreen(
                     reviewId = id,
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() },
+                    onEdit = { editId -> navController.navigate("review_edit/$editId") }
+                )
+            }
+            composable("review_edit") {
+                ReviewEditScreen(
+                    reviewId = null,
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable(
+                route = "review_edit/{id}",
+                arguments = listOf(navArgument("id") { type = NavType.LongType })
+            ) { entry ->
+                val id = entry.arguments?.getLong("id")
+                ReviewEditScreen(
+                    reviewId = id,
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable("lesson_edit") {
+                LessonEditScreen(
+                    lessonId = null,
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable(
+                route = "lesson_edit/{id}",
+                arguments = listOf(navArgument("id") { type = NavType.LongType })
+            ) { entry ->
+                val id = entry.arguments?.getLong("id")
+                LessonEditScreen(
+                    lessonId = id,
                     viewModel = viewModel,
                     onBack = { navController.popBackStack() }
                 )

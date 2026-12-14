@@ -53,7 +53,9 @@ fun JournalScreen(
     onTrackClick: (Long) -> Unit,
     onTrackAdd: () -> Unit,
     onReviewClick: (Long) -> Unit,
-    onLessonClick: (Long) -> Unit
+    onReviewAdd: () -> Unit,
+    onLessonClick: (Long) -> Unit,
+    onLessonAdd: () -> Unit
 ) {
     var tab by rememberSaveable { mutableStateOf(JournalTab.Track) }
     val trackLogs by viewModel.trackLogs.collectAsStateWithLifecycle()
@@ -104,15 +106,24 @@ fun JournalScreen(
             }
         }
 
-        if (tab == JournalTab.Track) {
-            FloatingActionButton(
-                onClick = onTrackAdd,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(20.dp)
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "新增推荐跟踪")
-            }
+        FloatingActionButton(
+            onClick = when (tab) {
+                JournalTab.Track -> onTrackAdd
+                JournalTab.Review -> onReviewAdd
+                JournalTab.Lesson -> onLessonAdd
+            },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(20.dp)
+        ) {
+            Icon(
+                Icons.Default.Add,
+                contentDescription = when (tab) {
+                    JournalTab.Track -> "新增推荐跟踪"
+                    JournalTab.Review -> "新增复盘"
+                    JournalTab.Lesson -> "新增经验教训"
+                }
+            )
         }
     }
 }
@@ -191,13 +202,13 @@ private fun ReviewJournalList(
     if (logs.isEmpty()) {
         EmptyState(
             title = "暂无复盘日志",
-            subtitle = "大盘情绪、涨跌停分析记在这里；单票推荐请用「跟踪日志」",
+            subtitle = "大盘情绪、涨跌停分析记在这里，右下角 + 可新增；单票推荐请用「跟踪日志」",
             modifier = Modifier.fillMaxSize()
         )
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(bottom = 24.dp),
+        contentPadding = PaddingValues(bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items(logs, key = { "r-${it.id}" }) { log ->
@@ -236,7 +247,7 @@ private fun ReviewJournalList(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "点击查看全文",
+                        text = "点击查看 / 编辑",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -254,13 +265,13 @@ private fun LessonJournalList(
     if (logs.isEmpty()) {
         EmptyState(
             title = "暂无经验教训",
-            subtitle = "条件单忘撤、后排冲板这类事后教训记在这里",
+            subtitle = "条件单忘撤、后排冲板这类事后教训记在这里，右下角 + 可新增",
             modifier = Modifier.fillMaxSize()
         )
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(bottom = 24.dp),
+        contentPadding = PaddingValues(bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items(logs, key = { "ls-${it.id}" }) { log ->
@@ -299,7 +310,7 @@ private fun LessonJournalList(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "点击查看全文",
+                        text = "点击查看 / 编辑",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )

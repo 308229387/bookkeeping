@@ -57,6 +57,23 @@ enum class TradeSort(val label: String) {
     ProfitAsc("金额↑")
 }
 
+/** 交易日 0 点。同一天里的时分不参与同花顺顺序。 */
+private fun tradeDayStart(millis: Long): Long {
+    val calendar = Calendar.getInstance()
+    calendar.timeInMillis = millis
+    calendar.set(Calendar.HOUR_OF_DAY, 0)
+    calendar.set(Calendar.MINUTE, 0)
+    calendar.set(Calendar.SECOND, 0)
+    calendar.set(Calendar.MILLISECOND, 0)
+    return calendar.timeInMillis
+}
+
+/** 同花顺已清仓同一天内按股票代码从小到大。 */
+private fun tonghuashunCode(symbol: String): String {
+    val tail = symbol.takeLast(6)
+    return if (tail.length == 6 && tail.all { it.isDigit() }) tail else symbol
+}
+
 /** 按交易日相对今天回溯。全部表示不限时间。 */
 enum class TradeTimeRange(val label: String) {
     Month1("1月内"),
@@ -124,7 +141,11 @@ data class TradeListUiState(
         get() {
             val list = matched
             return when (sort) {
-                TradeSort.DateDesc -> list.sortedByDescending { it.tradeDate }
+                TradeSort.DateDesc -> list.sortedWith(
+                    compareByDescending<TradeRecord> { tradeDayStart(it.tradeDate) }
+                        .thenBy { tonghuashunCode(it.symbol) }
+                        .thenBy { it.id }
+                )
                 TradeSort.RatioDesc -> list.sortedByDescending { it.riskRewardRatio }
                 TradeSort.RatioAsc -> list.sortedBy { it.riskRewardRatio }
                 TradeSort.ProfitDesc -> list.sortedByDescending { it.profit }
@@ -226,6 +247,12 @@ class TradeViewModel(
 
     private val _editingTrack = MutableStateFlow(TrackLog())
     val editingTrack: StateFlow<TrackLog> = _editingTrack.asStateFlow()
+
+    private val _editingReview = MutableStateFlow(ReviewLog())
+    val editingReview: StateFlow<ReviewLog> = _editingReview.asStateFlow()
+
+    private val _editingLesson = MutableStateFlow(LessonLog())
+    val editingLesson: StateFlow<LessonLog> = _editingLesson.asStateFlow()
 
     val analysisState: StateFlow<AnalysisUiState> = repository.observeAll()
         .map { records ->
@@ -535,6 +562,72 @@ class TradeViewModel(
         viewModelScope.launch {
             repository.deleteReview(log)
             _messages.emit(UiMessage.Text("已删除复盘日志"))
+        }
+    }
+
+    fun startCreateReview() {
+        _editingReview.value = ReviewLog()
+    }
+
+    fun loadReviewForEdit(id: Long) {
+        viewModelScope.launch {
+            val log = repository.getReviewById(id)
+            if (log != null) {
+                _editingReview.value = log
+            } else {
+                startCreateReview()
+                _messages.emit(UiMessage.Text("未找到该复盘日志"))
+            }
+        }
+    }
+
+    fun updateEditingReview(transform: (ReviewLog) -> ReviewLog) {
+        _editingReview.update(transform)
+    }
+
+    fun saveEditingReview(onSaved: (Long) -> Unit = {}) {
+        viewModelScope.launch {
+            val log = _editingReview.value
+            if (log.title.isBlank() && log.content.isBlank()) {
+                _messages.emit(UiMessage.Text("请填写标题或正文"))
+                return@launch
+            }
+            val id = repository.saveReview(log)
+            _messages.emit(UiMessage.Text("复盘日志已保存"))
+            onSaved(id)
+        }
+    }
+
+    fun startCreateLesson() {
+        _editingLesson.value = LessonLog()
+    }
+
+    fun loadLessonForEdit(id: Long) {
+        viewModelScope.launch {
+            val log = repository.getLessonById(id)
+            if (log != null) {
+                _editingLesson.value = log
+            } else {
+                startCreateLesson()
+                _messages.emit(UiMessage.Text("未找到这篇经验教训"))
+            }
+        }
+    }
+
+    fun updateEditingLesson(transform: (LessonLog) -> LessonLog) {
+        _editingLesson.update(transform)
+    }
+
+    fun saveEditingLesson(onSaved: (Long) -> Unit = {}) {
+        viewModelScope.launch {
+            val log = _editingLesson.value
+            if (log.title.isBlank() && log.content.isBlank()) {
+                _messages.emit(UiMessage.Text("请填写标题或正文"))
+                return@launch
+            }
+            val id = repository.saveLesson(log)
+            _messages.emit(UiMessage.Text("经验教训已保存"))
+            onSaved(id)
         }
     }
 

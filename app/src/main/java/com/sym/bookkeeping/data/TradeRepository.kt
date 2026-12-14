@@ -50,6 +50,8 @@ class TradeRepository(
 
     suspend fun getTrackById(id: Long): TrackLog? = trackLogDao.getById(id)
 
+    suspend fun getLessonById(id: Long): LessonLog? = lessonLogDao.getById(id)
+
     suspend fun save(record: TradeRecord): Long {
         val now = System.currentTimeMillis()
         return if (record.id == 0L) {
@@ -80,6 +82,16 @@ class TradeRepository(
             reviewLogDao.insert(log.copy(createdAt = now, updatedAt = now))
         } else {
             reviewLogDao.update(log.copy(updatedAt = now))
+            log.id
+        }
+    }
+
+    suspend fun saveLesson(log: LessonLog): Long {
+        val now = System.currentTimeMillis()
+        return if (log.id == 0L) {
+            lessonLogDao.insert(log.copy(createdAt = now, updatedAt = now))
+        } else {
+            lessonLogDao.update(log.copy(updatedAt = now))
             log.id
         }
     }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -38,7 +39,8 @@ import com.sym.bookkeeping.ui.util.formatDate
 fun LessonDetailScreen(
     lessonId: Long,
     viewModel: TradeViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onEdit: (Long) -> Unit
 ) {
     val logs by viewModel.lessonLogs.collectAsStateWithLifecycle()
     val log = logs.find { it.id == lessonId }
@@ -55,6 +57,9 @@ fun LessonDetailScreen(
                 },
                 actions = {
                     if (log != null) {
+                        IconButton(onClick = { onEdit(log.id) }) {
+                            Icon(Icons.Default.Edit, contentDescription = "编辑")
+                        }
                         IconButton(onClick = { showDelete = true }) {
                             Icon(Icons.Default.Delete, contentDescription = "删除")
                         }
